@@ -30,10 +30,10 @@
 
 ```bash
 # WorkBuddy（用户级技能）
-git clone https://github.com/h729616j-del/continuity-guard.git ~/.workbuddy/skills/continuity-guard
+git clone https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 
 # Claude Code
-git clone https://github.com/h729616j-del/continuity-guard.git ~/.claude/skills/continuity-guard
+git clone https://github.com/h729616j-del/hjy729.git ~/.claude/skills/continuity-guard
 ```
 
 如果你的环境支持上传 Skill，也可以直接导入 `SKILL.md` 所在的整个目录。
