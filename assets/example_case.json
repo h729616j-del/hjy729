@@ -1,0 +1,96 @@
+{
+  "_readme": "示例：夜戏客厅 S03。S03-01 主机位干净；S03-02 反打镜像正确；S03-03 故意埋了灯/影矛盾、色温漂移、道具与角色状态倒退；S03-04 反打照抄主机位并跳轴。运行 python scripts/continuity_lint.py assets/example_case.json 应得到 P0×1 P1×8 P2×2。props.location 一律用主机位（圣经）视角登记，反打镜头也照抄，不按屏幕左右重写。",
+  "scene": {
+    "scene_id": "S03_living_room_night",
+    "version": "v1",
+    "time_of_day": "night",
+    "light": {
+      "key_source": "warm table lamp on the side table, in frame at frame-left",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "key_quality": "soft",
+      "shadow_toward": "right",
+      "practicals": ["table lamp", "TV standby light"],
+      "ambient": "dim cool moonlight through the window on frame-right"
+    },
+    "axis": {
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "line": "LIN-ZHOU",
+      "camera_side": "same side throughout, reverse shots allowed"
+    },
+    "props": {
+      "coffee_cup": { "location": "coffee table, left of the script stack", "state": "full, steaming" },
+      "door": { "location": "back wall, frame-left", "state": "closed" }
+    },
+    "characters": {
+      "LIN": { "wardrobe": "grey knit cardigan", "hair": "down", "state": "dry", "held": "none" },
+      "ZHOU": { "wardrobe": "navy hoodie", "hair": "short", "state": "dry", "held": "phone" }
+    }
+  },
+  "shots": [
+    {
+      "id": "S03-01",
+      "camera_setup": "master",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "right",
+      "practicals": ["table lamp", "TV standby light"],
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "movement": { "LIN": "left-to-right" },
+      "props": {
+        "coffee_cup": { "state": "full, steaming" },
+        "door": { "state": "closed" }
+      },
+      "characters": {
+        "LIN": { "wardrobe": "grey knit cardigan", "hair": "down", "state": "dry", "held": "none" },
+        "ZHOU": { "wardrobe": "navy hoodie", "hair": "short", "state": "dry", "held": "phone" }
+      },
+      "prompt": "Night interior, a small living room. A single warm tungsten table lamp (3000K) on the side table at frame-left lights the room from the left. Soft shadows fall toward frame-right across the back wall. The white ceramic cup sits on the coffee table to the left of the script stack, still full and steaming. LIN sits on frame-left, ZHOU on frame-right; the door at frame-left stays closed. Cool moonlight glows faintly through the window at frame-right."
+    },
+    {
+      "id": "S03-02",
+      "camera_setup": "reverse",
+      "time_of_day": "night",
+      "key_screen_side": "right",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "left",
+      "sides": { "LIN": "right", "ZHOU": "left" },
+      "props": {
+        "coffee_cup": { "state": "full, steaming" }
+      },
+      "prompt": "Reverse angle from the opposite side of the room. The warm 3000K table lamp glow is now at frame-right; soft shadows fall toward frame-left. The window is at frame-left. LIN is now on frame-right facing frame-left, ZHOU on frame-left facing frame-right. The cup still sits right of the script stack, full and steaming."
+    },
+    {
+      "id": "S03-03",
+      "camera_setup": "master",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 5600,
+      "shadow_toward": "left",
+      "practicals": ["table lamp", "ceiling fluorescent"],
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "props": {
+        "coffee_cup": { "state": "empty" }
+      },
+      "characters": {
+        "LIN": { "state": "soaked, hair dripping" }
+      },
+      "prompt": "The lamp still glows warm on the table. A cool white light from the left fills the room like daylight, and her shadow falls to the left across the floor. She stands by the window in the grey cardigan."
+    },
+    {
+      "id": "S03-04",
+      "camera_setup": "reverse",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "right",
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "movement": { "LIN": "right-to-left" },
+      "props": {
+        "coffee_cup": { "state": "full, steaming" }
+      },
+      "prompt": "Reverse angle on the same room: the warm lamp is still on the left, soft shadows fall toward the right. LIN is on frame-left, ZHOU on frame-right, the cup sits left of the script stack, still full and steaming."
+    }
+  ]
+}

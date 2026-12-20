@@ -1,0 +1,712 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""continuity_lint.py — 连戏 / 防穿帮结构化冲突检查（仅依赖 Python 标准库）。
+
+用法:
+    python continuity_lint.py <case.json> [--json]
+
+输入 JSON: {"scene": {...连戏圣经...}, "shots": [...每镜...]}
+字段说明见 assets/example_case.json 与 SKILL.md。
+
+退出码:
+    0  无 P0/P1（可能有 P2 提示）
+    1  存在 P0 或 P1
+    2  文件读取或格式错误
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+SEV_RANK = {"P0": 0, "P1": 1, "P2": 2}
+COLOR_TEMP_TOLERANCE_K = 1000
+
+# --------------------------------------------------------------------------- #
+# 规范化
+# --------------------------------------------------------------------------- #
+
+_SIDE_VALUES = {
+    "left": ["left", "camera-left", "camera left", "screen-left", "screen left",
+             "frame-left", "frame left", "画左", "画面左侧", "左"],
+    "right": ["right", "camera-right", "camera right", "screen-right", "screen right",
+              "frame-right", "frame right", "画右", "画面右侧", "右"],
+    "front": ["front", "toward camera", "towards camera", "toward the camera",
+              "facing camera", "camera-front", "camera front", "朝镜头", "面向镜头", "正面"],
+    "back": ["back", "away from camera", "away from the camera", "away", "behind",
+             "rear", "背向镜头", "背镜头", "背面"],
+    "top": ["top", "overhead", "above", "顶", "顶光", "上方"],
+    "below": ["below", "under", "bottom", "down", "downward", "downwards", "ground",
+              "脚底", "底光", "底部", "下方"],
+}
+SIDE_MAP: Dict[str, str] = {}
+for _canon, _aliases in _SIDE_VALUES.items():
+    for _a in _aliases:
+        SIDE_MAP[_a] = _canon
+
+OPPOSITE = {"left": "right", "right": "left", "front": "back", "back": "front",
+            "top": "below", "below": "top"}
+
+_MIRROR_LR = {"left": "right", "right": "left", "front": "front", "back": "back",
+              "top": "top", "below": "below"}
+
+_TIME_VALUES = {
+    "night": ["night", "midnight", "nighttime", "night time", "夜", "夜晚", "夜里", "深夜"],
+    "golden": ["golden", "golden_hour", "golden hour", "sunset", "sunrise", "dawn", "dusk",
+               "golden-hour", "黄昏", "日落", "日出", "黎明", "清晨", "傍晚"],
+    "blue": ["blue", "blue_hour", "blue hour", "twilight", "蓝调", "暮色", "蓝调时刻"],
+    "day": ["day", "daytime", "day time", "morning", "afternoon", "noon", "midday",
+            "白天", "上午", "下午", "正午", "日间"],
+}
+TIME_MAP: Dict[str, str] = {}
+for _canon, _aliases in _TIME_VALUES.items():
+    for _a in _aliases:
+        TIME_MAP[_a] = _canon
+
+_MOVEMENT_VALUES = {
+    "ltr": ["left-to-right", "left_to_right", "left to right", "l2r", "左到右", "从左到右"],
+    "rtl": ["right-to-left", "right_to_left", "right to left", "r2l", "右到左", "从右到左"],
+    "toward": ["toward", "towards", "toward_camera", "toward camera", "towards camera", "朝镜头"],
+    "away": ["away", "away_from_camera", "away from camera", "背向镜头"],
+    "static": ["static", "still", "none", "静止"],
+}
+MOVEMENT_MAP: Dict[str, str] = {}
+for _canon, _aliases in _MOVEMENT_VALUES.items():
+    for _a in _aliases:
+        MOVEMENT_MAP[_a] = _canon
+
+_SETUP_MAP = {
+    "master": "master", "主机位": "master", "主机": "master", "正打": "master",
+    "reverse": "reverse", "反打": "reverse", "reverse_angle": "reverse", "reverse angle": "reverse",
+    "other": "other", "其他": "other",
+}
+
+
+def _clean(v: Any) -> str:
+    return " ".join(str(v).strip().lower().split())
+
+
+def norm_side(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    return SIDE_MAP.get(_clean(v))
+
+
+def norm_time(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    return TIME_MAP.get(_clean(v))
+
+
+def norm_setup(v: Any) -> str:
+    if v is None:
+        return "master"
+    return _SETUP_MAP.get(_clean(v), "other")
+
+
+def norm_k(v: Any) -> Optional[float]:
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.search(r"(\d{3,5})", str(v))
+    return float(m.group(1)) if m else None
+
+
+def norm_movement(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    return MOVEMENT_MAP.get(_clean(v))
+
+
+def same_text(a: Any, b: Any) -> bool:
+    def _f(x: Any) -> str:
+        return " ".join(str(x).lower().split()).strip(" .;；。")
+    return _f(a) == _f(b)
+
+
+def overridden(shot: Dict[str, Any], *keys: str) -> bool:
+    ov = shot.get("overrides") or []
+    if isinstance(ov, str):
+        ov = [ov]
+    texts = [str(o).strip().lower() for o in ov]
+    if any(t in ("*", "all", "全部") for t in texts):
+        return True
+    for k in keys:
+        kl = str(k).lower()
+        if any(kl in t for t in texts):
+            return True
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# 问题记录
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Issue:
+    code: str
+    severity: str
+    shot: str
+    field: str
+    message: str
+    fix: str
+    order: int = 0
+
+    def to_dict(self) -> Dict[str, str]:
+        return {"code": self.code, "severity": self.severity, "shot": self.shot,
+                "field": self.field, "message": self.message, "fix": self.fix}
+
+
+# --------------------------------------------------------------------------- #
+# 提示词启发式（仅 P2 / 明显矛盾时 P1）
+# --------------------------------------------------------------------------- #
+
+_LIGHTISH_RE = re.compile(
+    r"\b(?:light|lights|lighting|lit|glow|lamp|lamps|sun|sunlight|moonlight|illuminat\w*|"
+    r"backlight|spotlight|key|chandelier|candle\w*|firelight|neon|flashlight)\b|"
+    r"\bscreen\s+(?:glow|light)\b",
+    re.I)
+_SHADOW_WORD_RE = re.compile(r"\bshadows?\b", re.I)
+_STRONG_SIDE_FROM_RE = re.compile(
+    r"(?:light(?:ing)?|glow|lamp(?:light)?|sunlight|moonlight|key|backlight|spotlight|"
+    r"illuminat\w*)[^.!?\n]{0,50}?\bfrom\s+(?:the\s+|her\s+|his\s+)?"
+    r"(?:(?:camera|screen|frame)[-\s])?(left|right)\b", re.I)
+_STRONG_SCREEN_SIDE_RE = re.compile(r"\b(?:camera|screen|frame)[-\s](left|right)\b", re.I)
+_WEAK_SIDE_RE = re.compile(r"\b(left|right)\b", re.I)
+_SHADOW_DIR_RE = re.compile(
+    r"\bshadows?\b[^.!?\n]{0,40}?\b(?:toward|towards|to|onto)\s+(?:the\s+)?"
+    r"(?:(?:camera|screen|frame)[-\s])?(left|right|front|back|down)\b", re.I)
+_WARM_KEY_RE = re.compile(
+    r"\b(?:warm|amber|golden|orange|tungsten|candlelit|candle-lit|firelit)[\s-]+"
+    r"(?:white\s+)?(?:light|lighting|key|glow|tone|tones)\b", re.I)
+_COOL_KEY_RE = re.compile(
+    r"\b(?:cool|cold|bluish|blue|icy)[\s-]+(?:white\s+)?(?:light|lighting|key|glow|tone|tones)\b",
+    re.I)
+_NEGATION_RE = re.compile(r"\b(?:no|not|never|without|free of)\b(?:\s+[\w-]+){0,3}", re.I)
+
+_TIME_CUES: List[Tuple[str, re.Pattern]] = [
+    ("night", re.compile(
+        r"\b(?:moonlight|moonlit|midnight|nighttime|at night|by night|night sky|starry|"
+        r"streetlights?|street lamps?)\b", re.I)),
+    ("low_sun", re.compile(
+        r"\b(?:golden hour|sunset|sunrise|low sun|low-angle sun|low angle sun|last light|"
+        r"setting sun|rising sun|dusk)\b", re.I)),
+    ("sun_generic", re.compile(
+        r"\b(?:sunlight|sunlit|sunshine|sunbeams?|sun rays?|morning light|morning sun|"
+        r"afternoon sun)\b", re.I)),
+    ("day_high", re.compile(
+        r"\b(?:daylight|midday|noon|high sun|bright day|blue sky|harsh midday)\b", re.I)),
+    ("blue", re.compile(r"\b(?:blue hour|twilight)\b", re.I)),
+]
+_TIME_COMPAT = {
+    "night": {"night"},
+    "golden": {"low_sun", "sun_generic"},
+    "day": {"day_high", "sun_generic"},
+    "blue": {"blue", "low_sun"},
+}
+
+
+def _prompt_sentences(prompt: str) -> List[str]:
+    parts = re.split(r"(?<=[.!?。！？\n])\s*", prompt)
+    return [p.strip() for p in parts if p and p.strip()]
+
+
+def _check_prompt(shot: Dict[str, Any], prompt: str, declared_side: Optional[str],
+                  declared_shadow: Optional[str], declared_k: Optional[float],
+                  expected_time: Optional[str], shot_id: str, order: int,
+                  add) -> None:
+    if overridden(shot, "time_of_day", "time", "时段"):
+        expected_time = None
+    raw_sentences = _prompt_sentences(prompt)
+
+    strong_sides: List[str] = []
+    weak_sides: List[str] = []
+    shadow_sides: List[str] = []
+    for raw in raw_sentences:
+        s = _NEGATION_RE.sub(" ", raw)
+        if not _LIGHTISH_RE.search(s):
+            continue
+        if not _SHADOW_WORD_RE.search(s):
+            for rx, bucket in ((_STRONG_SIDE_FROM_RE, strong_sides),
+                               (_STRONG_SCREEN_SIDE_RE, strong_sides)):
+                for m in rx.finditer(s):
+                    bucket.append(m.group(1).lower())
+            if not _STRONG_SCREEN_SIDE_RE.search(s):
+                found = {m.group(1).lower() for m in _WEAK_SIDE_RE.finditer(s)}
+                if len(found) == 1:
+                    weak_sides.append(next(iter(found)))
+        for m in _SHADOW_DIR_RE.finditer(s):
+            shadow_sides.append(m.group(1).lower())
+
+    if declared_side and strong_sides:
+        votes = set(strong_sides)
+        if len(votes) == 1 and next(iter(votes)) != declared_side:
+            got = next(iter(votes))
+            add("PROMPT_SIDE_CONFLICT", "P2", shot_id,
+                f"（启发式）提示词提到的主光方向是 {got}，但字段 key_screen_side={declared_side}，两者不一致。",
+                f"统一其一：把提示词里的方向改成 {declared_side}，或把字段改为 {got}（并确认与圣经一致）。",
+                field="prompt", order=order)
+    elif declared_side and weak_sides:
+        votes = set(weak_sides)
+        if len(votes) == 1 and next(iter(votes)) != declared_side:
+            got = next(iter(votes))
+            add("PROMPT_SIDE_HINT_CONFLICT", "P2", shot_id,
+                f"（启发式）提示词含光源的句子只提到 {got} 侧，与 key_screen_side={declared_side} 不一致，需人工确认。",
+                "人工复核该句；若是构图/手部等无关词可忽略，否则统一方向。",
+                field="prompt", order=order)
+
+    if declared_shadow and shadow_sides:
+        votes = set(shadow_sides)
+        if len(votes) == 1 and next(iter(votes)) != declared_shadow:
+            got = next(iter(votes))
+            add("PROMPT_SHADOW_CONFLICT", "P2", shot_id,
+                f"（启发式）提示词写的影子方向是 {got}，但字段 shadow_toward={declared_shadow}，两者不一致。",
+                f"把影子句改为 toward {declared_shadow}，并检查是否应与主光方向相反。",
+                field="prompt", order=order)
+
+    if declared_k is not None:
+        joined = " ".join(_NEGATION_RE.sub(" ", s) for s in raw_sentences)
+        if declared_k <= 4200 and _COOL_KEY_RE.search(joined) and not _WARM_KEY_RE.search(joined):
+            add("PROMPT_COLOR_HINT", "P2", shot_id,
+                f"（启发式）声明主光 {declared_k:.0f}K 偏暖，提示词却出现冷色主光措辞。",
+                "核对提示词是否把主光写成了冷光；若是环境冷光，请写成 ambient/window/fill 以免被当成主光。",
+                field="prompt", order=order)
+        if declared_k >= 5600 and _WARM_KEY_RE.search(joined) and not _COOL_KEY_RE.search(joined):
+            add("PROMPT_COLOR_HINT", "P2", shot_id,
+                f"（启发式）声明主光 {declared_k:.0f}K 偏冷，提示词却出现暖色主光措辞。",
+                "核对提示词主光色温措辞；若是暖色实用灯作辅光，请标明为 fill/practical。",
+                field="prompt", order=order)
+
+    allowed = _TIME_COMPAT.get(expected_time or "")
+    if allowed:
+        joined = " ".join(_NEGATION_RE.sub(" ", s) for s in raw_sentences)
+        bad = []
+        for group, rx in _TIME_CUES:
+            if group in allowed:
+                continue
+            m = rx.search(joined)
+            if m:
+                bad.append(m.group(0))
+        if bad:
+            add("PROMPT_TIME_CUE", "P2", shot_id,
+                f"（启发式）场景时段为 {expected_time}，提示词却出现其他时段用词：{', '.join(bad)}。",
+                "人工确认这些词是否被否定或指代别的东西；若确实写了别的时段，删除或改成当前时段的描写。",
+                field="prompt", order=order)
+
+
+# --------------------------------------------------------------------------- #
+# 主检查
+# --------------------------------------------------------------------------- #
+
+def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
+    issues: List[Issue] = []
+    warnings: List[str] = []
+
+    scene = case.get("scene")
+    shots = case.get("shots")
+    if not isinstance(scene, dict):
+        raise ValueError("缺少 scene 对象")
+    if not isinstance(shots, list):
+        raise ValueError("缺少 shots 数组")
+
+    scene_id = str(scene.get("scene_id") or "scene")
+
+    def add(code: str, sev: str, shot: str, message: str, fix: str,
+            field: str = "", order: int = -1) -> None:
+        issues.append(Issue(code, sev, shot, field, message, fix, order))
+
+    light = scene.get("light") or {}
+    if not isinstance(light, dict):
+        raise ValueError("scene.light 应为对象")
+    master_side = norm_side(light.get("key_screen_side"))
+    master_shadow = norm_side(light.get("shadow_toward"))
+    master_k = norm_k(light.get("key_color_temp_k"))
+    scene_time = norm_time(scene.get("time_of_day"))
+
+    if master_side and master_shadow and OPPOSITE.get(master_side) != master_shadow:
+        add("BIBLE_LIGHT_SHADOW_CONTRADICTION", "P0", scene_id,
+            f"圣经自身矛盾：主光来自 {master_side}，影子却写为 {master_shadow}（应为 {OPPOSITE[master_side]}）。",
+            f"把 shadow_toward 改为 {OPPOSITE[master_side]}，或修正主光方向。",
+            field="scene.light", order=-1)
+
+    # ---- 运行状态 ---------------------------------------------------------- #
+    def scene_prop(v: Any) -> Tuple[Optional[str], Optional[str]]:
+        if isinstance(v, dict):
+            st = v.get("state")
+            lo = v.get("location")
+            return (None if st is None else str(st), None if lo is None else str(lo))
+        if v is None:
+            return (None, None)
+        return (str(v), None)
+
+    run_props: Dict[str, Dict[str, Optional[str]]] = {}
+    for k, v in (scene.get("props") or {}).items():
+        st, lo = scene_prop(v)
+        run_props[str(k)] = {"state": st, "location": lo}
+
+    def scene_char(v: Any) -> Dict[str, str]:
+        if isinstance(v, dict):
+            out: Dict[str, str] = {}
+            for f, fv in v.items():
+                if isinstance(fv, dict):
+                    val = fv.get("state", fv.get("value"))
+                    if val is not None:
+                        out[str(f)] = str(val)
+                elif fv is not None:
+                    out[str(f)] = str(fv)
+            return out
+        if v is None:
+            return {}
+        return {"state": str(v)}
+
+    run_chars: Dict[str, Dict[str, str]] = {}
+    for k, v in (scene.get("characters") or {}).items():
+        run_chars[str(k)] = scene_char(v)
+
+    axis = scene.get("axis") or {}
+    master_sides: Dict[str, str] = {}
+    if isinstance(axis, dict):
+        for k, v in (axis.get("sides") or {}).items():
+            ns = norm_side(v)
+            if ns:
+                master_sides[str(k)] = ns
+
+    master_practicals: Dict[str, str] = {}
+    for p in (light.get("practicals") or []):
+        if isinstance(p, dict):
+            src = p.get("source") or p.get("name")
+            if src is not None:
+                master_practicals[str(src)] = _clean(p.get("state") or "on")
+        elif p is not None:
+            master_practicals[str(p)] = "on"
+
+    run_movement: Dict[str, str] = {}
+
+    # ---- 逐镜 -------------------------------------------------------------- #
+    for i, shot in enumerate(shots):
+        if not isinstance(shot, dict):
+            raise ValueError(f"shots[{i}] 应为对象")
+        shot_id = str(shot.get("id") or f"#{i + 1}")
+        setup = norm_setup(shot.get("camera_setup"))
+
+        s_side = norm_side(shot.get("key_screen_side"))
+        s_shadow = norm_side(shot.get("shadow_toward"))
+        s_k = norm_k(shot.get("key_color_temp_k", shot.get("color_temp_k")))
+        lighting_change = bool(shot.get("lighting_change"))
+
+        # 本镜按机位换算后的"应然"光向 / 影向
+        exp_side = master_side
+        exp_shadow = master_shadow
+        if setup == "reverse":
+            if master_side:
+                exp_side = _MIRROR_LR[master_side]
+            if master_shadow:
+                exp_shadow = _MIRROR_LR[master_shadow]
+
+        # 1) 镜内自相矛盾：主光与影子同侧
+        if s_side and s_shadow and OPPOSITE.get(s_side) != s_shadow:
+            add("LIGHT_SHADOW_CONTRADICTION", "P0", shot_id,
+                f"同镜主光来自 {s_side}，影子却落向 {s_shadow}（应为 {OPPOSITE[s_side]}）。",
+                f"把影子句/字段改为 {OPPOSITE[s_side]}，或检查主光方向是否写反。",
+                field="shadow_toward", order=i)
+
+        # 2) 按键位核对光向
+        if setup in ("master", "reverse") and s_side and exp_side and s_side != exp_side:
+            if setup == "reverse" and not overridden(shot, "key_screen_side", "light_side") and not lighting_change:
+                add("REVERSE_NOT_MIRRORED", "P1", shot_id,
+                    f"反打镜头主光方位应与主机位镜像（应为 {exp_side}），却写成 {s_side}，像把主机位描述照抄进了反打。",
+                    f"把该镜光向改为 {exp_side}，并同步镜像影子、门窗、道具左右位置。",
+                    field="key_screen_side", order=i)
+            elif setup == "master" and not overridden(shot, "key_screen_side", "light_side") and not lighting_change:
+                add("KEY_SIDE_DIFFERS_FROM_MASTER", "P2", shot_id,
+                    f"主机位镜头主光方位为 {s_side}，与圣经记录的 {exp_side} 不同。",
+                    "若机位确实发生了转动，请把 camera_setup 标为 other 并在圣经更新主机位方位；否则改回一致。",
+                    field="key_screen_side", order=i)
+
+        # 3) 按键位核对影向
+        if setup in ("master", "reverse") and s_shadow and exp_shadow and s_shadow != exp_shadow:
+            if not overridden(shot, "shadow_toward", "shadow") and not lighting_change:
+                add("SHADOW_DIRECTION_MISMATCH", "P1", shot_id,
+                    f"影子方向 {s_shadow} 与该机位应然方向 {exp_shadow} 不一致。",
+                    f"把影子方向改为 {exp_shadow}，并确认与主光方向相反。",
+                    field="shadow_toward", order=i)
+
+        # 4) 反打时站位应镜像
+        if setup == "reverse" and master_sides and isinstance(shot.get("sides"), dict):
+            got_sides = {str(k): norm_side(v) for k, v in shot["sides"].items()}
+            got_sides = {k: v for k, v in got_sides.items() if v}
+            common = [k for k in master_sides if k in got_sides]
+            if common and not shot.get("crossed_axis") and not overridden(shot, "sides", "站位"):
+                same = [k for k in common if got_sides[k] == master_sides[k]
+                        and master_sides[k] in ("left", "right")]
+                if same:
+                    add("REVERSE_SIDES_NOT_SWAPPED", "P1", shot_id,
+                        f"反打镜头中 {', '.join(same)} 的站位与主机位相同（未左右对调）。",
+                        "反打中人物左右站位应对调，同时保持视线相接。",
+                        field="sides", order=i)
+
+        # 5) 色温漂移
+        if s_k is not None and master_k is not None and not lighting_change \
+                and not overridden(shot, "color_temp_k", "color_temp", "key_color_temp_k", "色温", "lighting"):
+            diff = abs(s_k - master_k)
+            if diff > COLOR_TEMP_TOLERANCE_K:
+                add("COLOR_TEMP_DRIFT", "P1", shot_id,
+                    f"镜头主光色温 {s_k:.0f}K 与圣经 {master_k:.0f}K 相差 {diff:.0f}K，未声明变化。",
+                    "改回同一色温锚点，或在 overrides 写入色温变化并说明动机（开灯/天亮/换空间）；后期可匹配。",
+                    field="key_color_temp_k", order=i)
+
+        # 6) 时段漂移
+        s_time = norm_time(shot.get("time_of_day"))
+        if scene_time and s_time and scene_time != s_time \
+                and not overridden(shot, "time_of_day", "time", "时段"):
+            add("TIME_OF_DAY_DRIFT", "P0", shot_id,
+                f"镜头时段 {s_time} 与场景时段 {scene_time} 不一致，未声明变化。",
+                "改回同一时段；若剧情推进到新时段，需在圣经变更记录与 overrides 中登记并配过渡。",
+                field="time_of_day", order=i)
+
+        # 7) 实用光源
+        if "practicals" in shot and isinstance(shot["practicals"], list):
+            listed: List[str] = []
+            added_ok: List[str] = []
+            for p in shot["practicals"]:
+                if isinstance(p, dict):
+                    src = p.get("source") or p.get("name")
+                    if src is None:
+                        continue
+                    if p.get("added"):
+                        added_ok.append(str(src))
+                    else:
+                        listed.append(str(src))
+                elif p is not None:
+                    listed.append(str(p))
+            if master_practicals and not listed and not added_ok:
+                def _norm_name(s: str) -> str:
+                    return re.sub(r"[^a-z0-9]+", "", str(s).lower())
+
+                def _practical_off(src: str) -> bool:
+                    ns = _norm_name(src)
+                    if not ns:
+                        return False
+                    for pk, pv in run_props.items():
+                        if ns in _norm_name(pk):
+                            st = str((pv or {}).get("state") or "").lower()
+                            if st == "off" or st.startswith("off") or st in ("unlit", "dark"):
+                                return True
+                    return False
+
+                lit = [k for k, v in master_practicals.items() if v != "off" and not _practical_off(k)]
+                if lit:
+                    add("PRACTICALS_MISSING", "P2", shot_id,
+                        f"圣经中亮着的实用光源（{', '.join(lit)}）在本镜列表里全部缺席，且未登记为熄灭。",
+                        "若灯确实已熄灭，请把该光源状态标为 off 并更新圣经；否则补回列表与画面/提示词。",
+                        field="practicals", order=i)
+            for src in listed:
+                if src not in master_practicals:
+                    add("NEW_PRACTICAL_NOT_IN_BIBLE", "P2", shot_id,
+                        f"新实用光源「{src}」不在圣经清单中。",
+                        "若为剧情新增光源，登记进圣经并升版本；否则删除或改为已有光源。",
+                        field="practicals", order=i)
+
+        # 8) 道具状态
+        if isinstance(shot.get("props"), dict):
+            for k, v in shot["props"].items():
+                k = str(k)
+                if isinstance(v, dict):
+                    st = v.get("state")
+                    lo = v.get("location")
+                    changed = bool(v.get("changed"))
+                    st = None if st is None else str(st)
+                    lo = None if lo is None else str(lo)
+                else:
+                    st, lo, changed = (None if v is None else str(v)), None, False
+                if k not in run_props:
+                    add("PROP_NOT_IN_BIBLE", "P2", shot_id,
+                        f"道具「{k}」未在圣经登记。",
+                        "补进圣经道具状态表，或从镜头中移除。",
+                        field=f"props.{k}", order=i)
+                    continue
+                cur = run_props[k]
+                declared_change = changed or overridden(shot, f"props.{k}", f"prop:{k}", k)
+                if st is not None and cur.get("state") is not None and not same_text(st, cur["state"]):
+                    if declared_change:
+                        cur["state"] = st
+                    else:
+                        add("PROP_STATE_DRIFT", "P1", shot_id,
+                            f"道具「{k}」状态为「{st}」，但此前一直是「{cur['state']}」，未声明变化。",
+                            f"改回「{cur['state']}」，或若剧情确实改变（被使用/被打开），在该道具对象写 changed=true 并在圣经记变更。",
+                            field=f"props.{k}", order=i)
+                elif st is not None and cur.get("state") is None:
+                    cur["state"] = st
+                if lo is not None and cur.get("location") is not None and not same_text(lo, cur["location"]):
+                    if declared_change:
+                        cur["location"] = lo
+                    else:
+                        add("PROP_LOCATION_DRIFT", "P1", shot_id,
+                            f"道具「{k}」位置为「{lo}」，与此前「{cur['location']}」不一致（非反打时可能跳位）。",
+                            "保持原位；反打镜头需按镜像换算左右后填写，若被移动请写 changed=true。",
+                            field=f"props.{k}.location", order=i)
+                elif lo is not None and cur.get("location") is None:
+                    cur["location"] = lo
+
+        # 9) 角色状态
+        if isinstance(shot.get("characters"), dict):
+            for ch, fields in shot["characters"].items():
+                ch = str(ch)
+                if not isinstance(fields, dict):
+                    fields = {"state": fields}
+                if ch not in run_chars:
+                    add("CHARACTER_NOT_IN_BIBLE", "P2", shot_id,
+                        f"角色「{ch}」未在圣经登记。",
+                        "补进圣经角色状态表，或核对是否写错名字。",
+                        field=f"characters.{ch}", order=i)
+                    continue
+                cur = run_chars[ch]
+                for f, fv in fields.items():
+                    f = str(f)
+                    if isinstance(fv, dict):
+                        val = fv.get("state", fv.get("value"))
+                        changed = bool(fv.get("changed"))
+                    else:
+                        val, changed = fv, False
+                    if val is None:
+                        continue
+                    val = str(val)
+                    if f not in cur:
+                        cur[f] = val
+                        continue
+                    if same_text(val, cur[f]):
+                        continue
+                    declared_change = changed or overridden(
+                        shot, f"characters.{ch}.{f}", f"{ch}.{f}", f"characters.{ch}", ch)
+                    if declared_change:
+                        cur[f] = val
+                    else:
+                        add("CHARACTER_STATE_DRIFT", "P1", shot_id,
+                            f"角色「{ch}」的 {f} 为「{val}」，此前为「{cur[f]}」，未声明变化。",
+                            f"改回「{cur[f]}」，或写 changed=true 并在圣经记变更（换装/淋湿/受伤等）。",
+                            field=f"characters.{ch}.{f}", order=i)
+
+        # 10) 轴线：站位互换 / 运动方向翻转
+        crossed = bool(shot.get("crossed_axis"))
+        if setup == "master" and master_sides and isinstance(shot.get("sides"), dict) and not crossed:
+            got_sides = {str(k): norm_side(v) for k, v in shot["sides"].items()}
+            got_sides = {k: v for k, v in got_sides.items() if v}
+            common = [k for k in master_sides if k in got_sides and master_sides[k] in ("left", "right")]
+            if len(common) >= 2:
+                swapped = [k for k in common if got_sides[k] == _MIRROR_LR[master_sides[k]]]
+                if len(swapped) == len(common) and not overridden(shot, "sides", "站位"):
+                    add("AXIS_SIDES_SWAPPED", "P1", shot_id,
+                        f"主机位镜头里 {', '.join(common)} 的左右站位整体对调（疑似越轴）。",
+                        "恢复圣经站位；若确需越轴，插入中性镜头并在本镜标 crossed_axis=true。",
+                        field="sides", order=i)
+
+        if isinstance(shot.get("movement"), dict) and not crossed:
+            for ch, mv in shot["movement"].items():
+                ch = str(ch)
+                cur_mv = norm_movement(mv)
+                if not cur_mv or cur_mv == "static":
+                    continue
+                prev = run_movement.get(ch)
+                if prev and prev != cur_mv and not overridden(shot, "movement", f"movement.{ch}", ch):
+                    if {prev, cur_mv} == {"ltr", "rtl"}:
+                        add("SCREEN_DIRECTION_FLIP", "P1", shot_id,
+                            f"角色「{ch}」运动方向从 {prev} 反转为 {cur_mv}（跳轴）。",
+                            "保持同一运动方向；必须掉头时用越轴过渡镜并标 crossed_axis=true。",
+                            field=f"movement.{ch}", order=i)
+                    elif {prev, cur_mv} == {"toward", "away"}:
+                        add("SCREEN_DIRECTION_FLIP", "P2", shot_id,
+                            f"（提示）角色「{ch}」运动方向从 {prev} 变为 {cur_mv}，确认是否有动作动机。",
+                            "若无动机，保持方向一致或标 crossed_axis=true。",
+                            field=f"movement.{ch}", order=i)
+                run_movement[ch] = cur_mv
+
+        # 11) 提示词启发式
+        prompt = shot.get("prompt")
+        if isinstance(prompt, str) and prompt.strip():
+            _check_prompt(
+                shot, prompt,
+                declared_side=s_side or (exp_side if setup in ("master", "reverse") else None),
+                declared_shadow=s_shadow or (exp_shadow if setup in ("master", "reverse") else None),
+                declared_k=s_k if s_k is not None else None,
+                expected_time=scene_time,
+                shot_id=shot_id, order=i, add=add,
+            )
+
+    issues.sort(key=lambda it: (it.order, SEV_RANK.get(it.severity, 9)))
+    return scene_id, issues, warnings
+
+
+# --------------------------------------------------------------------------- #
+# 输出
+# --------------------------------------------------------------------------- #
+
+def format_text(scene_id: str, shots_count: int, issues: List[Issue]) -> str:
+    counts = {"P0": 0, "P1": 0, "P2": 0}
+    for it in issues:
+        counts[it.severity] = counts.get(it.severity, 0) + 1
+    lines = [f"连戏 Lint · {scene_id} · {shots_count} 个镜头", ""]
+    if not issues:
+        lines.append("✔ 未发现结构化冲突。")
+    for it in issues:
+        lines.append(f"[{it.severity}] {it.shot} · {it.code}")
+        lines.append(f"    问题：{it.message}")
+        lines.append(f"    修复：{it.fix}")
+        lines.append("")
+    passed = counts["P0"] == 0 and counts["P1"] == 0
+    lines.append(f"结果：P0×{counts['P0']}  P1×{counts['P1']}  P2×{counts['P2']} · "
+                 + ("通过" if passed else "不通过") + "（P2 为启发式提示，需人工复核）")
+    return "\n".join(lines)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+        sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+    ap = argparse.ArgumentParser(description="连戏 / 防穿帮结构化冲突检查")
+    ap.add_argument("case_file", help="case.json 路径")
+    ap.add_argument("--json", action="store_true", help="输出 JSON 而非文本报告")
+    args = ap.parse_args(argv)
+
+    path = Path(args.case_file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        print(f"错误：找不到文件 {path}", file=sys.stderr)
+        return 2
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        print(f"错误：无法解析 JSON（{exc}）", file=sys.stderr)
+        return 2
+    if not isinstance(data, dict):
+        print("错误：JSON 顶层应为对象 {\"scene\": ..., \"shots\": [...]}", file=sys.stderr)
+        return 2
+
+    try:
+        scene_id, issues, _ = lint(data)
+    except ValueError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 2
+
+    counts = {"P0": 0, "P1": 0, "P2": 0}
+    for it in issues:
+        counts[it.severity] = counts.get(it.severity, 0) + 1
+    passed = counts["P0"] == 0 and counts["P1"] == 0
+
+    if args.json:
+        payload = {"scene_id": scene_id, "passed": passed, "counts": counts,
+                   "issues": [it.to_dict() for it in issues]}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(format_text(scene_id, len(data.get("shots") or []), issues))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

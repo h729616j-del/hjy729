@@ -1,0 +1,124 @@
+{
+  "_readme": "S03 夜戏客厅 · 终稿结构化 case（scene=v1 初值；各镜用 changed / lighting_change 声明剧情性变化）。prompt 字段放各镜 integrated_multimodal_description 原文。运行 continuity_lint.py 应通过（P0×0 P1×0 P2×0）。",
+  "scene": {
+    "scene_id": "S03_living_room_night",
+    "version": "v1",
+    "time_of_day": "night",
+    "light": {
+      "key_source": "warm table lamp with a cream shade on the side table at frame-left",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "key_quality": "soft",
+      "shadow_toward": "right",
+      "practicals": ["table lamp"],
+      "ambient": "dim cool blue moonlight (7000K) through the window at frame-right; dim phone screen in ZHOU's hand"
+    },
+    "axis": {
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "line": "LIN-ZHOU",
+      "camera_side": "same side of the axis throughout; S03-02 and S03-04 are reverse angles, mirror all screen left/right"
+    },
+    "props": {
+      "coffee_cup": { "location": "coffee table, left of the script stack", "state": "full, steaming" },
+      "script_stack": { "location": "coffee table, right of the cup", "state": "neat stack" },
+      "table_lamp": { "location": "side table, frame-left", "state": "on" },
+      "phone": { "location": "ZHOU's hand, frame-right", "state": "held, screen dim" },
+      "door": { "location": "back wall, frame-left", "state": "closed" }
+    },
+    "characters": {
+      "LIN": { "wardrobe": "grey knit cardigan, dark trousers", "hair": "loose dark shoulder-length hair", "state": "dry, tired", "held": "none" },
+      "ZHOU": { "wardrobe": "navy hoodie", "hair": "short dark hair", "state": "dry, relaxed", "held": "phone" }
+    }
+  },
+  "shots": [
+    {
+      "id": "S03-01",
+      "camera_setup": "master",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "right",
+      "practicals": ["table lamp"],
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "props": {
+        "coffee_cup": { "state": "half, faint steam", "changed": true }
+      },
+      "prompt": "[Shot 1] Live-action, cinematic, a medium-wide shot frames a small apartment living room at night from the master angle. A warm table lamp with a cream shade (3000K) stands on the side table at frame-left, lighting the room from the left and casting soft shadows toward frame-right. Dim cool blue moonlight (7000K) comes through the window at frame-right, and the door on the back wall at frame-left stays closed. LIN, a woman in her late twenties with loose dark shoulder-length hair and a grey knit cardigan, sits on a chair behind the low coffee table at frame-left, reading a neat stack of script pages; ZHOU, a man in his late twenties with short dark hair and a navy hoodie, lounges on the couch at frame-right, scrolling on his phone, its dim screen faintly lighting his fingers. On the coffee table, a white ceramic cup sits to the left of the script stack, full and steaming. The camera pushes in with small amplitude at slow speed as LIN lifts the cup with both hands, takes a slow sip, and sets it back on the same spot to the left of the script stack, now half full with faint steam. She returns her eyes to the script while ZHOU glances up from his phone toward her across the room."
+    },
+    {
+      "id": "S03-02",
+      "camera_setup": "reverse",
+      "time_of_day": "night",
+      "key_screen_side": "right",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "left",
+      "practicals": ["table lamp"],
+      "sides": { "LIN": "right", "ZHOU": "left" },
+      "props": {
+        "coffee_cup": { "state": "half, faint steam" },
+        "phone": { "location": "couch armrest, frame-right (master view)", "state": "face-down, screen off", "changed": true }
+      },
+      "characters": {
+        "ZHOU": { "held": { "value": "none", "changed": true } }
+      },
+      "prompt": "[Shot 1] Live-action, cinematic, a reverse-angle medium shot from the opposite side of the same living room at night. The warm 3000K table lamp glow now comes from frame-right, casting soft shadows toward frame-left; the window with dim cool blue moonlight (7000K) is at frame-left, and the closed door sits on the back wall at frame-right. ZHOU, a man in his late twenties with short dark hair and a navy hoodie, sits at frame-left facing frame-right toward LIN, his dim phone in hand, while LIN's grey knit cardigan and loose dark hair frame the right foreground. On the low coffee table between them, the white ceramic cup sits to the right of the script stack, half full with faint steam. The camera holds a static shot as ZHOU taps his phone dark and sets it face-down on the couch armrest at frame-left, its screen off. He leans forward with his forearms on his knees, looks at LIN, and says in a low, tired voice (S2): <d>[Chinese] 灯还开着。</d> LIN lifts her eyes from the script toward him, her face softly lit warm from frame-right."
+    },
+    {
+      "id": "S03-03",
+      "camera_setup": "master",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 3000,
+      "shadow_toward": "right",
+      "lighting_change": true,
+      "practicals": ["table lamp"],
+      "sides": { "LIN": "left", "ZHOU": "right" },
+      "props": {
+        "coffee_cup": { "state": "half, faint steam" },
+        "phone": { "state": "face-down, screen off" },
+        "table_lamp": { "state": "off", "changed": true }
+      },
+      "prompt": "[Shot 1] Live-action, cinematic, a medium shot from the master side frames LIN at frame-left behind the low coffee table, with ZHOU soft in the background at frame-right on the couch. The warm 3000K table lamp with the cream shade sits on the side table at frame-left, lighting the room from the left and casting soft shadows toward frame-right; the window at frame-right holds dim cool blue moonlight (7000K). On the coffee table, the white ceramic cup sits to the left of the script stack, half full with faint steam, and ZHOU's phone lies face-down on the couch armrest at frame-right, its screen off. LIN sets her script page down, looks up toward frame-right, and says in a soft, tired voice (S1): <d>[Chinese] 我关。</d> The camera pushes in with small amplitude at slow speed as she rises from her chair, reaches to the table lamp at frame-left, and clicks its switch off. The warm light dies at once; the room falls into dim cool blue moonlight (7000K) from the window at frame-right, and faint soft shadows now fall toward frame-left. LIN stands in the blue dark beside the unlit lamp, her grey knit cardigan falling into cool shadow."
+    },
+    {
+      "id": "S03-04",
+      "camera_setup": "reverse",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 7000,
+      "shadow_toward": "right",
+      "lighting_change": true,
+      "practicals": [],
+      "sides": { "LIN": "right", "ZHOU": "left" },
+      "props": {
+        "coffee_cup": { "state": "half, faint steam" },
+        "phone": { "state": "face-down, screen off" },
+        "table_lamp": { "state": "off" }
+      },
+      "prompt": "[Shot 1] Live-action, cinematic, a reverse-angle medium-wide shot from the opposite side of the same living room at night, lit only by dim cool blue moonlight (7000K) coming through the window at frame-left, with faint soft shadows falling toward frame-right. The table lamp with the cream shade stands unlit and dark on the side table at frame-right, the closed door sits on the back wall at frame-right, and on the low coffee table the white ceramic cup rests to the right of the script stack, half full with faint steam. LIN, in the grey knit cardigan with loose dark hair, stands at frame-right beside the dark side table, her face half lit cool blue from frame-left; ZHOU, in the navy hoodie, sits on the couch at frame-left with his phone lying face-down on the armrest beside him, screen off. The camera holds a static shot as ZHOU watches LIN and leans back into the couch with a quiet sigh, while LIN turns her head toward him, then glances toward the doorway at frame-right and takes one slow step into the deeper blue dark."
+    },
+    {
+      "id": "S03-05",
+      "camera_setup": "master",
+      "time_of_day": "night",
+      "key_screen_side": "left",
+      "key_color_temp_k": 4300,
+      "shadow_toward": "right",
+      "lighting_change": true,
+      "practicals": [
+        { "source": "corridor ceiling fluorescent", "added": true }
+      ],
+      "props": {
+        "coffee_cup": { "state": "half, faint steam" },
+        "script_stack": { "state": "neat stack" },
+        "phone": { "location": "couch armrest, frame-right (master view)", "state": "face-down, screen off" },
+        "table_lamp": { "state": "off" },
+        "door": { "state": "open, nearly closed after LIN exits", "changed": true }
+      },
+      "characters": {
+        "LIN": { "location": { "value": "corridor outside the door", "changed": true } }
+      },
+      "prompt": "[Shot 1] Live-action, cinematic, a medium-wide shot from the master side of the same small apartment living room at night. The room is lit only by dim cool blue moonlight (7000K) from the window at frame-right; the table lamp on the side table at frame-left is off and dark, the white ceramic cup sits half full to the left of the script stack on the low coffee table, and the phone lies face-down on the couch armrest at frame-right, its screen off. ZHOU, a man in his late twenties with short dark hair and a navy hoodie, sits on the couch at frame-right, watching quietly. LIN, a woman in her late twenties with loose dark shoulder-length hair and a grey knit cardigan, walks from frame-right toward the closed pale wooden door on the back wall at frame-left. The camera holds a static shot as she turns the handle and swings the door open, revealing a narrow apartment corridor outside: pale green-grey walls, a concrete floor, a metal elevator door, a red EXIT sign, all washed in cold pale green-white fluorescent light (4300K) from a ceiling tube. The cold corridor light floods in through the doorway at frame-left, casting long soft-edged shadows toward frame-right across the wooden floor and over the coffee table. LIN steps over the threshold into the corridor, looks back once at ZHOU, and pulls the door until it is almost closed, leaving a bright vertical sliver of cold light across the dark living room floor. ZHOU stays on the couch in the dim blue moonlight, his face faintly lit from frame-left by the cold sliver."
+    }
+  ]
+}
