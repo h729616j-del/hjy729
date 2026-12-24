@@ -79,12 +79,13 @@ non_diegetic_music: A sparse low piano motif at a slow tempo with one sustained 
 ## S03-05 · 出门开门 · 走廊场景切换（master · medium-wide · 固定 · 6s）
 
 - 锚点：主机位，月光 7000K 自画右窗来；台灯画左已灭成暗色剪影；门在后墙画左、浅色木门；杯子在剧本堆左侧半杯微冒气；手机面朝下在画右扶手；ZHOU 在画右沙发。
-- 场景切换：门开后露出 **门外走廊 E04**——冷白荧光 4300K 顶灯、灰绿墙面、水泥地、金属电梯门、红色 EXIT 灯；走廊光从画左门口灌入客厅，长软影落向画右。
+- 交接（上一镜 → 本镜）：S03-04 反打里 LIN 站在画右（反打画右 = 主机位**画左**）；本镜为同侧主机位，LIN 起点必须在主机位画左、暗台灯边几旁，再短距离走向后墙画左的门。**不能写成"从画右走向门"**——那等于原地瞬移到沙发一侧。
+- 场景切换：门开后露出 **门外走廊 E04**——冷白荧光 4300K 顶灯、灰绿墙面、水泥地、金属电梯门、红色 EXIT 灯；走廊光自画左门口灌入客厅，长软影落向画右（`transition: doorway_reveal`，`positions.LIN` 左→左）。
 - 变化：门 `closed` → 打开后半掩；LIN 走出门进入走廊（离开客厅）。
 - 无对白；音乐沿用同一句描述。
 
 ```text
-integrated_multimodal_description: [Shot 1] Live-action, cinematic, a medium-wide shot from the master side of the same small apartment living room at night. The room is lit only by dim cool blue moonlight (7000K) from the window at frame-right; the table lamp on the side table at frame-left is off and dark, the white ceramic cup sits half full to the left of the script stack on the low coffee table, and the phone lies face-down on the couch armrest at frame-right, its screen off. ZHOU, a man in his late twenties with short dark hair and a navy hoodie, sits on the couch at frame-right, watching quietly. LIN, a woman in her late twenties with loose dark shoulder-length hair and a grey knit cardigan, walks from frame-right toward the closed pale wooden door on the back wall at frame-left. The camera holds a static shot as she turns the handle and swings the door open, revealing a narrow apartment corridor outside: pale green-grey walls, a concrete floor, a metal elevator door, a red EXIT sign, all washed in cold pale green-white fluorescent light (4300K) from a ceiling tube. The cold corridor light floods in through the doorway at frame-left, casting long soft-edged shadows toward frame-right across the wooden floor and over the coffee table. LIN steps over the threshold into the corridor, looks back once at ZHOU, and pulls the door until it is almost closed, leaving a bright vertical sliver of cold light across the dark living room floor. ZHOU stays on the couch in the dim blue moonlight, his face faintly lit from frame-left by the cold sliver.
+integrated_multimodal_description: [Shot 1] Live-action, cinematic, a medium-wide shot from the master side of the same small apartment living room at night. The room is lit only by dim cool blue moonlight (7000K) from the window at frame-right; the table lamp on the side table at frame-left is off and dark, the white ceramic cup sits half full to the left of the script stack on the low coffee table, and the phone lies face-down on the couch armrest at frame-right, its screen off. LIN, a woman in her late twenties with loose dark shoulder-length hair and a grey knit cardigan, stands at frame-left beside the dark side table where the previous shot left her; ZHOU, a man in his late twenties with short dark hair and a navy hoodie, sits on the couch at frame-right, watching quietly. The camera holds a static shot as LIN turns toward the closed pale wooden door on the back wall at frame-left, takes a few short steps to it, turns the handle and swings the door open, revealing a narrow apartment corridor outside: pale green-grey walls, a concrete floor, a metal elevator door, a red EXIT sign, all washed in cold pale green-white fluorescent light (4300K) from a ceiling tube. The cold corridor light floods in through the doorway at frame-left, casting long soft-edged shadows toward frame-right across the wooden floor and over the coffee table. LIN steps over the threshold into the corridor, looks back once at ZHOU from the doorway, and pulls the door until it is almost closed, leaving a bright vertical sliver of cold light across the dark living room floor. ZHOU stays on the couch in the dim blue moonlight, his face faintly lit from frame-left by the cold sliver.
 
 overall_soundscape: Soft footsteps cross the wooden floor, a door handle clicks and the hinge creaks quietly as the door opens; a low fluorescent hum and a distant elevator rumble drift in from the corridor; the latch clicks as the door is pulled nearly shut, the hum muffled, and the wall clock ticks on.
 
@@ -95,7 +96,8 @@ non_diegetic_music: A sparse low piano motif at a slow tempo with one sustained 
 
 ## 生成与复核备注
 
-- 每段独立提交，时长设 6 秒；四段都用 `[Shot 1]`，单镜内不写切点时间码。
-- 四段用同一句 `non_diegetic_music`，让配器与速度描述一致；若平台每段随机配乐差异大，可改为每段 `N/A` 后期统一铺曲。
+- 每段独立提交，时长设 6 秒；五段都用 `[Shot 1]`，单镜内不写切点时间码。
+- 五段用同一句 `non_diegetic_music`，让配器与速度描述一致；若平台每段随机配乐差异大，可改为每段 `N/A` 后期统一铺曲。
 - 反打两镜千万别把主机位的 `frame-left / frame-right` 照抄过来：灯、窗、影、门、站位、杯子左右都要翻面。
+- 跨场镜（S03-05）先填交接表：上一镜人物终点（世界坐标）→ 本镜起点；门内/门外互为反打；`props.door` 状态与 `transition` / `positions` 要同步进 case.json，再跑 lint。
 - 生成后按 `references/checklist.md` 审片，重点核：影子方向、关灯后光向切换是否干净、杯子状态与手机位置是否跨镜延续。

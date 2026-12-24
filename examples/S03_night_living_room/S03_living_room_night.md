@@ -108,6 +108,18 @@
 | **主光锚点句（英文）** | `Cold pale green-white fluorescent light (4300K) from the ceiling tube in the corridor floods in through the doorway at frame-left, casting long soft-edged shadows toward frame-right across the wooden floor.` | |
 | 状态延续 | 杯子 `half, faint steam`；手机 `face-down, screen off` 在画右扶手；ZHOU 留在画右沙发 | LIN 离开客厅，进入走廊（S03-05 尾） |
 
+**S03-04 → S03-05 换场交接（按 `references/transition-handoff.md`）**
+
+| 项目 | S03-04 结束（反打） | S03-05 起点（主机位） | 换算说明 |
+|---|---|---|---|
+| LIN 世界站位 | 暗台灯边（反打画右 = 世界左） | 世界左，暗台灯边几旁 | 反打画右 = 主机位画左，**不能写从画右走来** |
+| LIN 本机位屏幕 | `right` | `left`（start/end 均在门口一侧） | `positions.LIN = {start: left, end: left}` |
+| 朝向 / 动线 | 向门口迈一步 | 转向后墙画左的门，几步走到并开门 | 同一世界方向（朝门） |
+| 服装 / 随身物 | 灰针织开衫、深色长裤、深色披肩发；空手 | 同左，未变 | 入口/出口不重新定义外观 |
+| 门状态 | 关闭（`closed`） | 打开后半掩（`open, nearly closed after LIN exits`） | v4 登记，`changed: true` |
+| 光溢出 | 月光 7000K 自画左（反打）来、影向画右（反打） | 月光 7000K 自画右；开门后走廊 4300K 自画左门口灌入、影向画右 | 开门动作触发一次主光切换 |
+| 门几何 | 后墙门；室内主机位画左 / 反打画右 | 主机位后墙画左，门向走廊外开 | 铰链侧在画左；门外走廊 4300K 顶灯、灰绿墙、电梯门、红色 EXIT |
+
 ## 9. 备注
 
 - 动作线与两句对白（见 `S03_prompts.md`）是写提示词时补的最小表演设计，不属于连戏锁；若改动引发状态变化（如换装、拿起手机），回到第 6 节追加一行并升版本。

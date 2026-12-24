@@ -69,6 +69,20 @@
 
 ---
 
+## 3.5 换场交接句（角色出门 / 换空间，必写）
+
+跨场不能只靠"承接上一镜"——模型没有上一镜记忆。出口镜与入口镜各写一组**交接句**：起点/终点位置 + 随身物 + 服装延续 + 门状态。完整模板与 X1–X12 穿帮见 `transition-handoff.md`。
+
+- **出口镜终点句**：`She steps over the threshold and disappears from view into the corridor at frame-left.`
+- **入口镜起点句**：`LIN, still in the grey knit cardigan with loose dark hair, steps out through the doorway at frame-right from the corridor, her hands empty.`（`still in` / `hands empty` 是把状态接上的关键词）
+- **门状态延续句**：`The pale wooden door stands ajar at frame-right, still open from the previous shot.`
+- **反打切回主机位**：上一镜反打人在画右 = 世界左侧 = 主机位画左 → 本镜起点写 `stands at frame-left beside the dark side table where the previous shot left her`，**不能写 `walks from frame-right`**。
+- **一镜跨场（门洞揭示）**：先写 A 场光/陈设/起点，再写 `as she turns the handle and swings the door open, revealing ...`，最后一句只写门外 2–4 个标志物 + 新光色温 + 光从门口哪侧灌入 + 影向改哪侧。
+
+---
+
+---
+
 ## 4. 正例 / 反例
 
 | 反例 | 问题 | 改写成正例 |

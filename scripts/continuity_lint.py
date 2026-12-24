@@ -54,6 +54,31 @@ OPPOSITE = {"left": "right", "right": "left", "front": "back", "back": "front",
 _MIRROR_LR = {"left": "right", "right": "left", "front": "front", "back": "back",
               "top": "top", "below": "below"}
 
+_POS_EXTRA = {
+    "center": ["center", "centre", "middle", "画面中央", "中央", "中间", "中"],
+    "off-screen": ["off-screen", "off screen", "offscreen", "out of frame", "out of shot",
+                   "画外", "出画", "不在画内"],
+}
+POS_MAP: Dict[str, str] = dict(SIDE_MAP)
+for _canon, _aliases in _POS_EXTRA.items():
+    for _a in _aliases:
+        POS_MAP[_a] = _canon
+
+
+def norm_pos(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    return POS_MAP.get(_clean(v))
+
+
+def screen_to_world(side: Optional[str], setup: str) -> Optional[str]:
+    """把某机位下的屏幕位置换算到世界坐标：master 不变，reverse 左右互换。"""
+    if side is None:
+        return None
+    if setup == "reverse":
+        return _MIRROR_LR.get(side, side)
+    return side
+
 _TIME_VALUES = {
     "night": ["night", "midnight", "nighttime", "night time", "夜", "夜晚", "夜里", "深夜"],
     "golden": ["golden", "golden_hour", "golden hour", "sunset", "sunrise", "dawn", "dusk",
@@ -188,6 +213,13 @@ _COOL_KEY_RE = re.compile(
     r"\b(?:cool|cold|bluish|blue|icy)[\s-]+(?:white\s+)?(?:light|lighting|key|glow|tone|tones)\b",
     re.I)
 _NEGATION_RE = re.compile(r"\b(?:no|not|never|without|free of)\b(?:\s+[\w-]+){0,3}", re.I)
+_DOORWAY_ACTION_RE = re.compile(
+    r"\b(?:swings?|opens?|pushes?|pulls?|turns?)\s+(?:the\s+|his\s+|her\s+)?door\b|"
+    r"\bsteps?\s+(?:out|through)\b|\bwalks?\s+out\b|\bleaves?\s+the\s+(?:room|living room)\b|"
+    r"\bheads?\s+out\b", re.I)
+_NEW_SPACE_RE = re.compile(
+    r"\b(?:corridor|hallway|stairwell|landing|street|sidewalk|outdoors?|alley|courtyard|"
+    r"balcony|exterior)\b", re.I)
 
 _TIME_CUES: List[Tuple[str, re.Pattern]] = [
     ("night", re.compile(
@@ -299,6 +331,36 @@ def _check_prompt(shot: Dict[str, Any], prompt: str, declared_side: Optional[str
                 field="prompt", order=order)
 
 
+def _check_transition_prompt(shot: Dict[str, Any], prompt: str, space_switched: bool,
+                             shot_id: str, order: int, add) -> None:
+    """换场 / 出门相关提示词的启发式检查（仅 P2）。"""
+    if _DOORWAY_ACTION_RE.search(prompt):
+        door_open = False
+        props = shot.get("props")
+        if isinstance(props, dict) and "door" in props:
+            d = props["door"]
+            if isinstance(d, dict):
+                st = str(d.get("state") or "").lower()
+            else:
+                st = str(d or "").lower()
+            if any(w in st for w in ("open", "ajar", "half", "unlock")):
+                door_open = True
+        if not door_open:
+            add("DOOR_ACTION_UNTRACKED", "P2", shot_id,
+                "提示词写了开门 / 出门动作，但本镜没有把 door 状态登记为打开（props.door.state 含 open / ajar），后续镜头可能继续把门写成关着。",
+                "在本镜 props.door 写 state（如 \"open, nearly closed\"）并加 changed: true；后续镜头沿用新状态，直到门再次关上。",
+                field="props.door", order=order)
+
+    if _NEW_SPACE_RE.search(prompt) and not space_switched and not shot.get("transition") \
+            and not shot.get("scene_change"):
+        m = _NEW_SPACE_RE.search(prompt)
+        add("SPACE_CHANGE_HINT", "P2", shot_id,
+            f"提示词出现了新空间词「{m.group(0)}」，但本镜 space 未变更、也没有 transition 声明。",
+            "若镜头只是在旧空间里看到门外（门洞揭示），写 transition（如 {\"type\": \"doorway_reveal\", \"to\": \"corridor\"}）；"
+            "若镜头已进入新空间，写 space 并同步新场景圣经。",
+            field="space", order=order)
+
+
 # --------------------------------------------------------------------------- #
 # 主检查
 # --------------------------------------------------------------------------- #
@@ -386,6 +448,8 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
             master_practicals[str(p)] = "on"
 
     run_movement: Dict[str, str] = {}
+    run_positions: Dict[str, str] = {}          # 角色上一镜结束时在世界坐标中的位置
+    current_space = str(scene.get("space") or scene_id)
 
     # ---- 逐镜 -------------------------------------------------------------- #
     for i, shot in enumerate(shots):
@@ -393,6 +457,19 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
             raise ValueError(f"shots[{i}] 应为对象")
         shot_id = str(shot.get("id") or f"#{i + 1}")
         setup = norm_setup(shot.get("camera_setup"))
+
+        # 0) 换场声明：space 变更必须显式登记（transition / scene_change）
+        declared_space = shot.get("space")
+        space_switched = bool(declared_space is not None and str(declared_space) != current_space)
+        has_transition_decl = bool(shot.get("transition") or shot.get("scene_change")) \
+            or overridden(shot, "space", "scene", "换场")
+        if space_switched:
+            if not has_transition_decl:
+                add("SPACE_CHANGE_UNDECLARED", "P2", shot_id,
+                    f"镜头空间从「{current_space}」变为「{declared_space}」，但没有 transition / scene_change 声明。",
+                    "写 transition（如 {\"type\": \"exit|entry|doorway\", \"from\": ..., \"to\": ...}）或加 scene_change: true，并在圣经登记新场景。",
+                    field="space", order=i)
+            current_space = str(declared_space)
 
         s_side = norm_side(shot.get("key_screen_side"))
         s_shadow = norm_side(shot.get("shadow_toward"))
@@ -625,6 +702,43 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
                             field=f"movement.{ch}", order=i)
                 run_movement[ch] = cur_mv
 
+        # 10.5) 跨镜 / 跨场站位交接：上一镜终点（世界坐标）= 本镜起点（世界坐标）
+        if setup in ("master", "reverse") and isinstance(shot.get("positions"), dict):
+            for ch, spec in shot["positions"].items():
+                ch = str(ch)
+                if isinstance(spec, dict):
+                    st_raw, ed_raw = spec.get("start"), spec.get("end")
+                    ch_declared = bool(spec.get("changed"))
+                else:
+                    st_raw, ed_raw, ch_declared = spec, spec, False
+                st_pos = norm_pos(st_raw)
+                ed_pos = norm_pos(ed_raw)
+                if st_pos is None and ed_pos is None:
+                    continue
+                w_start = screen_to_world(st_pos, setup) if st_pos else None
+                w_end = screen_to_world(ed_pos, setup) if ed_pos else None
+                prev = run_positions.get(ch)
+                # 同一空间内换机位也必须接上世界坐标；只有声明换场 (space 变更) 或显式改起点才豁免
+                declared = space_switched or ch_declared or overridden(
+                    shot, f"positions.{ch}", f"position:{ch}", "positions", "position", "站位")
+                if w_start is not None and prev is not None and not declared:
+                    if prev == "off-screen" and w_start != "off-screen":
+                        if not (has_transition_decl or ch_declared
+                                or overridden(shot, f"positions.{ch}", "positions", "站位")):
+                            add("CHARACTER_REENTRY_UNDECLARED", "P2", shot_id,
+                                f"角色「{ch}」上一镜结束时已出画（off-screen），本镜起点却在画内 {st_pos}，未声明入画 / 换场。",
+                                "若为下一场入画，写 transition（type: entry）；若同场重新入画，写 transition 或 positions.*.changed 并确认上一镜有退出动作。",
+                                field=f"positions.{ch}", order=i)
+                    elif prev != "off-screen" and w_start != "off-screen" and w_start != prev:
+                        add("CHARACTER_POSITION_JUMP", "P1", shot_id,
+                            f"角色「{ch}」本镜起点按 {setup} 机位换算到世界坐标是 {w_start}，但上一镜结束时在 {prev}，疑似站位瞬移 / 起点接错。",
+                            f"把本镜起点接到上一镜终点（字段填本机位屏幕左右；反打需镜像后填写），或若角色确实在镜内走位，请用 movement 交代；确需跳切换场时写 space + transition。",
+                            field=f"positions.{ch}", order=i)
+                if w_end is not None:
+                    run_positions[ch] = w_end
+                elif w_start is not None:
+                    run_positions[ch] = w_start
+
         # 11) 提示词启发式
         prompt = shot.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
@@ -636,6 +750,7 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
                 expected_time=scene_time,
                 shot_id=shot_id, order=i, add=add,
             )
+            _check_transition_prompt(shot, prompt, space_switched, shot_id, i, add)
 
     issues.sort(key=lambda it: (it.order, SEV_RANK.get(it.severity, 9)))
     return scene_id, issues, warnings
