@@ -1,6 +1,6 @@
 # continuity-guard · 防穿帮 · 连戏监制
 
-**当前版本：v1.5.0**（2026-12-24）· [更新记录](CHANGELOG.md)
+**当前版本：v1.5.0**（2026-12-24）· 上一版本 **v1.0.0**（2026-12-20）· [更新记录](CHANGELOG.md)
 
 > 一个给 AI 视频与影视分镜用的 Agent Skill：把「光从哪来、影往哪落、门和窗在哪、什么只该变一次」写死，逐镜注入提示词，生成前后都能查穿帮。
 
@@ -27,11 +27,15 @@
 
 ## v1.5.0 更新了什么
 
+在上一版本 **v1.0.0** 的基础上升级：
+
 - **4 个工作流**：A 写前建锁 → B 逐镜注入 → C 审片查穿帮 → D 换场交接
 - **新增换场交接模块**：交接表、世界 ↔ 屏幕坐标换算、门 / 通道几何锁 7 项、出口镜 / 入口镜 / 门洞揭示镜写法、跨场穿帮 X1–X12
 - **Lint 新增检查**：`CHARACTER_POSITION_JUMP`（跨镜站位瞬移，P1）；`SPACE_CHANGE_UNDECLARED`、`CHARACTER_REENTRY_UNDECLARED`、`DOOR_ACTION_UNTRACKED`、`SPACE_CHANGE_HINT`（P2）
-- **判定总则 10 条**（新增换场两条）、**审片清单 9 关**（新增第 8 关换场交接）
-- **实测示例**：S03 夜戏客厅 5 镜 × 6 秒 H3 T2VA 提示词 + 圣经 v4 + 终稿 case
+- **判定总则 8 → 10 条**（新增换场两条）、**审片清单 7 → 9 关**（新增第 8 关换场交接）
+- **实测示例**：S03 夜戏客厅扩为 5 镜 × 6 秒 H3 T2VA 提示词 + 圣经 v4 + 终稿 case
+
+**上一版本 v1.0.0**（2026-12-20）：首个版本——工作流 A / B / C、8 条判定总则、7 关审片清单、4 份 references、lint 基础检查、S03 夜戏客厅 4 镜示例。
 
 完整条目见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -141,11 +145,19 @@ continuity-guard/
 
 ## 版本与更新
 
-当前版本 **v1.5.0**（2026-12-24），对应 git tag `v1.5.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.5.0**（2026-12-24），对应 git tag `v1.5.0`；上一版本 **v1.0.0**（2026-12-20），对应 git tag `v1.0.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+| 版本 | 日期 | 内容 |
+|---|---|---|
+| v1.5.0 | 2026-12-24 | 新增工作流 D 换场交接；lint 增跨镜站位 / 空间切换检查；判定总则 10 条、审片清单 9 关 |
+| v1.0.0 | 2026-12-20 | 首个版本：工作流 A / B / C、8 条总则、7 关清单、基础 lint、4 镜示例 |
 
 ```bash
-# 安装指定版本
+# 安装当前版本 v1.5.0
 git clone --branch v1.5.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
+
+# 安装上一版本 v1.0.0
+git clone --branch v1.0.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 ```
 
 ## License
