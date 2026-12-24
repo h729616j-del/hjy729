@@ -116,6 +116,13 @@
 
 `A medium-wide shot from the master side of the living room at night... LIN stands at frame-left beside the dark side table where the previous shot left her. She turns toward the closed pale wooden door at frame-left, swings it open; beyond the doorway a narrow corridor of pale green-grey walls, a metal elevator door and a red EXIT sign appears, washed in cold fluorescent light (4300K) from a ceiling tube. The cold light spills through the doorway at frame-left, shadows now stretched toward frame-right...`
 
+### Seedance 2.5/2.6 中文交接句（默认模型用这套，写进各生成单元）
+
+- **出口镜（客厅 → 门口）**：连续性锁先写 `夜戏客厅，画左台灯暖 3000K 主光、软影向画右；LIN 在画左暗台灯边几旁，后墙画左浅色木门关闭`；时间段写 `2-4s：LIN 向右短步走到画左木门前，转动把手向内拉开门；门外是灰绿墙面窄走廊，4300K 冷白荧光顶灯，金属电梯门与红色 EXIT 灯；走廊冷光从画左门口灌入，长软影自画左落向画右。4-6s：她跨过门槛从画左门口出画，带上门至虚掩；画左门缝剩一道竖直冷光，客厅只剩画右月光 7000K。`
+- **入口镜（走廊里，从门入画）**：连续性锁 `夜走廊，4300K 冷白顶灯偏硬、脚下短影向画左；浅色木门在画右，虚掩状态承接上一镜；LIN 仍穿灰色针织开衫、深色及肩发、双手空着`；时间段写 `0-2s：浅色木门在画右被推开，LIN 从门内跨进走廊入画，先看向画左电梯方向。`（`仍穿…` `双手空着` `承接上一镜` 是状态连续关键词）
+- **门洞揭示镜（一镜跨场，≤6 秒）**：`连续性锁：客厅夜戏，画左暖 3000K 主光、软影向画右；LIN 在画左暗台灯边几旁；画左木门关闭。0-2s：她走到画左木门、拉开门；门外露出窄走廊，灰绿墙、水泥地、金属电梯门、红色 EXIT 灯，4300K 冷白荧光从画左门口灌入，长软影自画左落向画右。2-6s：她跨过门槛走进走廊、回头看一眼，把门带到虚掩；门缝竖直冷光留在客厅画左，暖灯保持熄灭。`
+- **检查**：出口镜/入口镜/门洞揭示镜各自是独立生成单元时，下一单元开头必须逐字复述上一单元结束状态；门状态从 `关闭` → `虚掩/打开` 要写进连续性锁并跨单元保持，不能下一镜又自动关上。反打换算与门几何锁仍按 §3–§4。
+
 ---
 
 ## 8. 跨场常见穿帮速查（X1–X12）

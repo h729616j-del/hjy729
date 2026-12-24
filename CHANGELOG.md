@@ -2,6 +2,36 @@
 
 本项目的所有重要变更都记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v2.0.0] - 2026-12-24
+
+大更新：目标模型改为 **Seedance 2.6 / 2.5 主用**（H3 兼容保留），新增**反推提示词**工作流与**自检报错**机制。
+
+### 新增
+
+- **工作流 E 反推提示词（Reverse Prompt）**：参考视频 / 成片 / 关键帧 → 探针与抽帧 → 逐镜 16 项连戏拆解（含原片穿帮标注）→ 反推圣经与状态台账 → 资产包（`@图片N` 绑定）→ Seedance 2.5/2.6 投喂版反推提示词 → 自检报告。看不清标 `(推断)`，默认修正原片穿帮，不搬运原片真人脸 / 台词 / 音乐 / 字幕水印。
+- `references/reverse-prompting.md`（反推完整手册）与 `assets/reverse-prompt-template.md`（交付模板）。
+- `references/seedance-2x.md`：Seedance 2.5/2.6 规格速查、四段式 / 投喂版结构、连续性锁前置、时间轴闭合、资产绑定、字符预算、声音标记、禁止项、自检命令。
+- `scripts/seedance_prompt_lint.py`（纯标准库确定性自检）：检查时间轴（`SD_TIME_*`、`SD_NO_TIME_SEGMENTS`、`SD_DURATION_MISMATCH`）、时长（`SD_UNIT_TOO_LONG`）、字符预算（`SD_CHAR_OVER_HARD` >4000 为 P1、`SD_CHAR_OVER_BUDGET` / `SD_CHAR_UNDER_DENSITY` P2）、占位符（`SD_PLACEHOLDER_LEFT`）、禁止项（`SD_SUBTITLE_RULE_MISSING` P1、`SD_BGM_RULE_MISSING`、`SD_WATERMARK_RULE_MISSING`）、声音（`SD_SOUND_MISSING`）、连戏锚点（`SD_LIGHT_ANCHOR_MISSING` P1、`SD_SHADOW_ANCHOR_MISSING`、`SD_STATE_ANCHOR_MISSING`）、资产绑定对账（`SD_ASSET_UNKNOWN` P1、`SD_ASSET_UNUSED`、`SD_ASSET_TABLE_MISSING`、`SD_ASSET_NOT_BOUND`、`SD_ASSET_NO_BINDING`）。支持单文件或多单元 Markdown、`--duration`、`--max-chars`、`--json`；退出码 0/1/2。
+- `references/self-check-errors.md`：**强制自检与报错协议**——回复必须带 `自检结果：P0×_ P1×_ P2×_ · 通过/不通过（退出码 _）`；P0/P1 未清零不得声称通过；P2 逐条交代；脚本退出码 2 与手工流程错误（`E01–E09`：输入缺失、事实未定、参考媒体冲突、素材探测失败、图文矛盾、超硬约束、变化未登记、自检未运行、反推上限声明）都要主动报出；含全部 CL / SD 错误码表与交付闸门。
+- `assets/example_seedance_prompt.md`：6 秒 Seedance 2.6 投喂版通过样例（706 字符，P0×0 P1×0 P2×0）。
+
+### 变更
+
+- 目标模型主次调整：**Seedance 2.6 / Seedance 2.5 为默认**（中文提示词、投喂版结构、`@图片N/@视频N/@音频N` 绑定、时间轴分段、声音标记、禁止项）；MiniMax H3 保留兼容（英文锚点句、`integrated_multimodal_description` 嵌入）。
+- `references/prompt-injection.md` 重写：中文 Seedance 三句式锚点为主、英文 H3 锚点兼容；新增中文反打对照、中文换场交接句、Seedance 修复补丁模板；更新 Seedance 2.5/2.6 嵌入规则（锁前置、时间轴闭合、字符预算、双脚本自检）。
+- `references/transition-handoff.md` 新增 Seedance 中文字段交接句（出口镜 / 入口镜 / 门洞揭示镜）。
+- `references/blooper-taxonomy.md` 新增 7.5 节 SD1–SD12「Seedance 提示词层穿帮」（生成前自检项）。
+- `references/checklist.md` 审片清单 9 → 10 关：新增第 10 关「Seedance 2.5/2.6 提示词层自检」。
+- `SKILL.md` 升 v2.0.0：入口 4 → 5 个；判定总则 10 → 13 条（新增「反推先证据后文字」「锁前置、时间轴闭合」「自检不过不交付」）；新增强制自检报错协议置前；参考与工具表、lint 用法同步。
+- `README.md` 同步 v2.0.0：Seedance 主用、反推示例用法、两个 lint 脚本、仓库结构、13 条总则、版本记录。
+
+### 校验
+
+- `quick_validate` 通过。
+- `seedance_prompt_lint.py assets/example_seedance_prompt.md --duration 6` → P0×0 · P1×0 · P2×0（退出码 0）。
+- 故意造错（无时间轴 / 残留占位符 / 缺字幕后 / 时间空档 / 重叠 / 超 4000 字符 / 资产引用未登记）均能带码报出并返回退出码 1；空文件、缺失文件、未闭合代码块返回退出码 2。
+- `continuity_lint.py` 结果保持：`assets/example_case.json` P0×1 P1×8 P2×2；`examples/.../S03_living_room_night.json` P0×0 P1×0 P2×0。
+
 ## [v1.5.0] - 2026-12-24
 
 在上一版本 **v1.0.0** 基础上迭代：新增「换场交接」全链路，把角色出门 / 换房间 / 进入走廊的跨空间连戏纳入技能与 lint。
