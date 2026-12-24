@@ -1,5 +1,7 @@
 # continuity-guard · 防穿帮 · 连戏监制
 
+**当前版本：v1.5.0**（2026-12-24）· [更新记录](CHANGELOG.md)
+
 > 一个给 AI 视频与影视分镜用的 Agent Skill：把「光从哪来、影往哪落、门和窗在哪、什么只该变一次」写死，逐镜注入提示词，生成前后都能查穿帮。
 
 适用于 MiniMax H3（T2VA / I2VA / FL2VA / L2VA / Ref2VA）、Seedance 2.5、可灵等视频模型的提示词工作流，也可用于传统分镜、关键帧与成片的连戏核对。
@@ -126,6 +128,15 @@ continuity-guard/
 - `continuity_lint.py` 只做结构化确定性核对；提示词自由文本的用词检查只给 P2 启发式提示，需人工复核。
 - 技能本身不生成图像或视频，只产出圣经、提示词与审片结论；生成交给你的视频模型。
 - 目前围绕 MiniMax H3 与 Seedance 2.5 的提示词格式设计，其他模型可按同样三句式迁移。
+
+## 版本与更新
+
+当前版本 **v1.5.0**（2026-12-24），对应 git tag `v1.5.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+```bash
+# 安装指定版本
+git clone --branch v1.5.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
+```
 
 ## License
 
