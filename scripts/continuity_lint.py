@@ -447,6 +447,26 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
         elif p is not None:
             master_practicals[str(p)] = "on"
 
+    # ---- 开口身份登记（v2.3）----
+    # scene.openings: [{"id":"win","type":"window","screen_side":"left","operable":false,"handle":false},
+    #                  {"id":"door","type":"door","screen_side":"left-center","hinge":"right","handle":"left","swing":"outward"}]
+    openings = scene.get("openings") or []
+    if isinstance(openings, dict):
+        openings = [dict(v, **{"id": k}) if isinstance(v, dict) else {"id": k, "type": str(v)}
+                    for k, v in openings.items()]
+    if not isinstance(openings, list):
+        openings = []
+    win_openings = [o for o in openings if isinstance(o, dict)
+                    and str(o.get("type") or "").lower().startswith("window")]
+    door_openings = [o for o in openings if isinstance(o, dict)
+                     and str(o.get("type") or "").lower().startswith("door")]
+    win_sides = {norm_side(o.get("screen_side")) for o in win_openings}
+    door_sides = {norm_side(o.get("screen_side")) for o in door_openings}
+    adjacent_openings = bool((win_sides & door_sides) and None not in (win_sides | door_sides)) \
+        or any(o.get("adjacent_to") for o in win_openings if isinstance(o, dict))
+    scene_opening_lock = bool(scene.get("opening_identity_lock")) or any(
+        o.get("identity_lock") for o in openings if isinstance(o, dict))
+
     run_movement: Dict[str, str] = {}
     run_positions: Dict[str, str] = {}          # 角色上一镜结束时在世界坐标中的位置
     current_space = str(scene.get("space") or scene_id)
@@ -470,6 +490,41 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
                     "写 transition（如 {\"type\": \"exit|entry|doorway\", \"from\": ..., \"to\": ...}）或加 scene_change: true，并在圣经登记新场景。",
                     field="space", order=i)
             current_space = str(declared_space)
+
+        # 0.5) 开口身份审计（v2.3 硬阻断：窗不可开、门只此一扇、窗门并排禁单镜动态开门）
+        for wo in win_openings:
+            operable = str(wo.get("operable", "false")).strip().lower() in ("true", "yes", "1", "可开")
+            has_handle = str(wo.get("handle", "false")).strip().lower() in ("true", "yes", "1", "有")
+            if operable or has_handle:
+                add("HANDLE_ON_WINDOW", "P0", shot_id,
+                    f"开口「{wo.get('id') or 'window'}」登记为窗，却标了可开启或有门把手；窗框会长出门把手或被人推开。",
+                    "把窗设为 operable=false、handle=false；门把手归属到唯一可开启的木门，并写「窗固定不可开启、窗框无把手」。",
+                    field="scene.openings", order=i)
+
+        tr = shot.get("transition") if isinstance(shot.get("transition"), dict) else {}
+        tr_type = str(tr.get("type") or "").lower()
+        door_field = (shot.get("props") or {}).get("door") if isinstance(shot.get("props"), dict) else None
+        door_state = str((door_field.get("state") if isinstance(door_field, dict) else door_field) or "").lower()
+        door_became_open = bool(door_state and "open" in door_state and "closed" not in door_state)
+        door_action_shot = door_became_open or tr_type == "doorway_reveal" \
+            or bool(_DOORWAY_ACTION_RE.search(str(shot.get("prompt") or "")))
+        split_decl = bool(shot.get("split_shots") or shot.get("opening_identity_lock"))
+        if adjacent_openings and door_action_shot and not split_decl:
+            add("WINDOW_DOOR_ADJACENCY_BLOCKED", "P0", shot_id,
+                "窗与门在同一屏幕侧（或相邻），本镜却含开门/跨场动作；模型会把窗当成门来开（窗框长把手、穿窗而出）。",
+                "拆成出口镜（机位转向门、窗在画外）+ 入口镜（B 场独立首帧）；改构图让窗门不同侧；"
+                "两镜各写「窗固定不可开启、窗框无把手、唯一出口是木门」。",
+                field="scene.openings", order=i)
+        elif adjacent_openings and not scene_opening_lock and not split_decl:
+            add("OPENING_IDENTITY_UNLOCKED", "P1", shot_id,
+                "窗与门同侧/相邻，但场景未声明开口身份锁（窗不可开、门为唯一出口）。",
+                "在 scene.opening_identity_lock 写「窗固定不可开启、窗框无把手、唯一出口是木门」，或改构图分离窗门。",
+                field="scene.openings", order=i)
+        if tr_type == "doorway_reveal" and door_became_open and not split_decl:
+            add("DYNAMIC_DOOR_OPEN_BLOCKED", "P1", shot_id,
+                "同一生成单元从「门关闭」演到「推开门」；动态开门会让模型重画门板，铰链与把手换边、开门方向反。",
+                "出口镜停在「手搭门把、门仍关闭」，入口镜用「门已向外敞开」的首帧锁门板；两段独立生成。",
+                field="transition", order=i)
 
         s_side = norm_side(shot.get("key_screen_side"))
         s_shadow = norm_side(shot.get("shadow_toward"))

@@ -90,6 +90,8 @@
 4. **开门即换光**：写明"暖光/月光死掉 → 新光色温从哪侧灌入 → 影子改向哪"，一镜只允许一次主光切换，并给动机（开灯/开门/进新空间）。
 5. **人物终点**必须可推算：走门 → 在画内门口或出画；人物起点必须接上一镜世界坐标。
 6. **只能做一次空间揭示**。想让人走到走廊深处再回头关灯，拆成入口镜，别塞进同一段。
+7. **窗门并排禁用 doorway_reveal（X13 脚本硬阻断，v2.3）**：若门与临街大窗在同一面墙相邻（或窗在门侧入画），模型极易把两个开口合并，让**窗框长出门把手、人物伸手去拧窗上的把手、穿窗而出**，街道只留在窗外而门洞里仍是门板背面。此时**必须拆成出口镜（机位转向门、窗在画外）+ 入口镜（B 场独立首帧）**，不得用一镜跨场；同时单单元最多承载 2 项高难变化（换空间 / 换主光 / 换影向 / 门几何 / 手持状态），其余拆镜。自检报 `SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `WINDOW_DOOR_ADJACENCY_BLOCKED`（阻断），`HANDLE_ON_WINDOW`（P0 窗上长把手）。
+8. **动态开门禁写完整开门过程（X14 脚本硬阻断，v2.3）**：首帧已锁铰链与把手侧时，不要在动态段里让模型从「关」演到「完全开」——它会把铰链换边、门向画反。出口镜停在「手搭上门把、门仍关闭」，入口镜用「门已向外敞开」的首帧锁门板；铰链/把手/开向全文只写一次。自检报 `SD_DYNAMIC_DOOR_OPEN` / `DYNAMIC_DOOR_OPEN_BLOCKED`（阻断）。
 
 ---
 
@@ -141,10 +143,26 @@
 | X10 | 镜头从 A 到 B 一镜完成，但房间被拉长/结构变成第三个空间 | 一段 prompt 塞两个空间，模型糊了 | 拆出口镜 + 入口镜；或门外只留 2–3 个标志物 |
 | X11 | 人已经出画，客厅里仍留着她的影子/包/杯子换了位置 | 出画后状态未冻结 | 出口镜尾写 `the room is empty...`；出门带走的道具别再出现在茶几上 |
 | X12 | 上一场是夜，下一场出门变成白天街道 | 新场景没继承时段 | 新场景圣经写死 `night`；时段变化须有剧情过渡并登记 |
+| X13 | 门与窗并排时人物「穿窗而出」，玻璃雨滴仍在前景、街道只在窗外 | 窗门并排做 doorway_reveal，模型合并两个开口 | 拆出口镜 + 入口镜，或改构图把窗移出画面；见 §5.7 |
+| X14 | 动态开门帧铰链与把手换边、门朝反方向开 | 模型重画门板不继承首帧门几何 | 出口镜停在「手搭门把」，入口镜用「门已敞开」首帧锁门板；见 §5.8 |
 
 ---
 
 ## 9. Lint 字段（写进 case.json）
+
+`scene` 层（有窗门同框时必填，v2.3 开口身份锁）：
+
+```json
+{
+  "opening_identity_lock": "窗固定不可开启、窗框无把手，唯一出口是木门",
+  "openings": [
+    { "id": "street_window", "type": "window", "screen_side": "left", "operable": false, "handle": false, "adjacent_to": "back_door" },
+    { "id": "back_door", "type": "door", "screen_side": "left", "hinge": "right", "handle": "left", "swing": "outward" }
+  ]
+}
+```
+
+`shots[]` 层（镜头字段）：
 
 ```json
 {
@@ -158,6 +176,7 @@
 }
 ```
 
+- 窗门同侧 / 相邻且含开门动作时，即使写了 `opening_identity_lock` 仍会报 `WINDOW_DOOR_ADJACENCY_BLOCKED`（P0），**必须拆镜或改构图**；`split_shots: true` 只用于已按出口镜 + 入口镜拆开后的合规单元。
 - `positions.*` 是**本机位屏幕位置**，lint 按 `camera_setup` 换算世界坐标；`start` 缺失时用该值兼作起止。
 - `off-screen` 表示本镜结束时人物已出画；下一镜若又在画内起点出现，需要 `transition` 或 `positions.*.changed: true`，否则 `CHARACTER_REENTRY_UNDECLARED`（P2）。
 - 如果镜头真的进入另一空间（如走廊里拍入口镜），在镜头加 `"space": "corridor_exterior"` 并写 `transition`；没写会报 `SPACE_CHANGE_UNDECLARED`（P2）。

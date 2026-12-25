@@ -2,6 +2,42 @@
 
 本项目的所有重要变更都记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v2.3.0] - 2026-12-25
+
+修复真实压测暴露的 **「明明是窗户，怎么就变成门了」** 严重穿帮（窗框长出黄铜门把手、人物伸手拧窗上的把手、随后穿窗而出）：上一版只补了文档软约束、两个 lint 仍报 0 报错放行，本版把开口身份升级为**脚本级 P0/P1 硬阻断**，并补齐反推工作流对该穿帮的审计。
+
+### 新增（脚本硬阻断）
+
+- `scripts/seedance_prompt_lint.py` 新增**开口身份审计**，交付前直接拦住穿帮提示词：
+  - `SD_HANDLE_ON_WINDOW`（**P0**）：「把手」紧贴「窗」且未归属到门 → 窗框长门把手。
+  - `SD_WINDOW_DOOR_SIDE_COLLISION`（**P1**）：窗与门都写在同侧且含开门/门把手动作 → 模型把窗当门开。
+  - `SD_OPENING_IDENTITY_UNLOCKED`（**P1**）：窗、门、开门动作同单元但未锁「窗固定不可开启、窗框无把手、唯一出口是木门」。
+  - `SD_DYNAMIC_DOOR_OPEN`（**P1**）：同单元从「门关闭」演到「推开门」→ 动态开门导致铰链/把手换边。
+- `scripts/continuity_lint.py` 新增 `scene.openings` / `scene.opening_identity_lock` 结构化审计：
+  - `HANDLE_ON_WINDOW`（**P0**）：窗被标 `operable: true` 或 `handle: true`。
+  - `WINDOW_DOOR_ADJACENCY_BLOCKED`（**P0**）：窗与门同侧 / 相邻且含开门或跨场动作，未拆镜。
+  - `DYNAMIC_DOOR_OPEN_BLOCKED`（**P1**）：`doorway_reveal` 同镜从门关闭演到推开门，未拆镜。
+  - `OPENING_IDENTITY_UNLOCKED`（**P1**）：窗门同侧 / 相邻但未声明开口身份锁。
+
+### 新增（反推与模板）
+
+- 工作流 E 强制新增 **§3.5 开口身份逐帧审计**（`references/reverse-prompting.md`、`assets/reverse-prompt-template.md`）：逐帧登记每个开口的类型 / 屏幕侧 / 是否可开启 / 把手侧 / 铰链侧 / 开向；窗上有把手、穿窗而出、铰链换边一律判 P0 并默认修正为「窗固定不可开启、窗框无把手、唯一出口是木门」；窗门同侧 / 相邻且含开门动作的反推交付**强制拆出口镜 + 入口镜**，禁止输出 doorway_reveal 单单元；原片自带该穿帮不照抄，列入修正清单。
+- `assets/continuity-bible-template.md` 新增「开口身份锁」与 `scene.openings` 登记表。
+
+### 变更
+
+- `SKILL.md` 升 **2.3.0**：工作流 D 与 E 写入硬阻断；判定总则 13 → **14 条**（新增「开口身份锁」）；自检报错协议与两个 lint 用法同步新错误码。
+- `references/blooper-taxonomy.md`：`X13` 扩展为「开口身份混淆（窗门互变 / 窗框长把手 / 穿窗而出）」并升为 P0 硬阻断；新增 `SD13–SD16`。
+- `references/self-check-errors.md`：CL 与 SD 错误码表补齐 8 个新码与修复动作。
+- `references/transition-handoff.md`：§5.7 / §5.8 升级为脚本硬阻断，§9 补 `scene.openings` 字段示例。
+- `references/checklist.md`：第 8 关「开口身份逐帧审计」、第 10 关「开口身份硬阻断全过」。
+
+### 校验
+
+- 真实穿帮压测提示词（10s 雨夜咖啡馆→街道）：旧版 `P0×0 P1×0 P2×0` 放行 → 新版 **`P0×0 P1×3 · 不通过（退出码 1）`**（`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`）；对应 case 新版 **`P0×1 P1×1 · 不通过（退出码 1）`**（`WINDOW_DOOR_ADJACENCY_BLOCKED` / `DYNAMIC_DOOR_OPEN_BLOCKED`）。
+- 「窗框上的黄铜把手」造错样例 → `P0 SD_HANDLE_ON_WINDOW`；合规拆镜出口镜（窗在画外 + 开口身份锁 + 手搭门把、门仍关闭）→ **0 个 P0/P1**。
+- 回归：`assets/example_seedance_prompt.md` 保持 `P0×0 P1×0 P2×0`；`assets/example_case.json` 保持 `P0×1 P1×8 P2×2`；`quick_validate` 通过。
+
 ## [v2.0.0] - 2026-12-24
 
 大更新：目标模型改为 **Seedance 2.6 / 2.5 主用**（H3 兼容保留），新增**反推提示词**工作流与**自检报错**机制。

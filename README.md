@@ -1,6 +1,6 @@
 # continuity-guard · 防穿帮 · 连戏监制
 
-**当前版本：v2.0.0**（2026-12-24）· 上一版本 **v1.5.0**（2026-12-24）· 更早 **v1.0.0**（2026-12-20）· [更新记录](CHANGELOG.md)
+**当前版本：v2.3.0**（2026-12-25）· 上一版本 **v2.0.0**（2026-12-24）· 更早 **v1.5.0 / v1.0.0** · [更新记录](CHANGELOG.md)
 
 > 一个给 AI 视频与影视分镜用的 Agent Skill：把「光从哪来、影往哪落、门和窗在哪、什么只该变一次」写死，注入 **Seedance 2.6 / 2.5**（兼容 MiniMax H3）提示词；能从参考视频 / 成片反推提示词，并在交付前强制自检——**哪里出问题，就带错误码直接报错说出来**。
 
@@ -25,6 +25,15 @@ v2 起主用 **Seedance 2.6 / Seedance 2.5**（即梦 / Dreamina，中文提示�
 1. **空间锁**——门窗、家具、角色站位、轴线在哪；反打时屏幕左右镜像，朝向镜头 / 背向镜头不变；跨镜按世界坐标交接。
 2. **光影锁**——主光来源与位置、色温（K）、软硬、影子方向与长短、辅光、实用光源开关状态、时段。
 3. **状态锁**——角色的服装/发型/干湿、道具的位置与可数状态（满→半→空、开→关、亮→灭）。变化必须有「因」，无因之变就是穿帮。
+
+## v2.3.0 更新了什么
+
+针对真实压测中 **「明明是窗户，怎么就变成门了」**（窗框长出黄铜门把手、人物伸手拧窗上的把手、随后穿窗而出）的严重穿帮：v2.0.0 只补了文档软约束、两个 lint 仍报 0 报错放行，v2.3.0 把它做成**脚本级 P0/P1 硬阻断**，并补上反推环节的开口身份审计。
+
+- **开口身份硬阻断（两个脚本）**：`seedance_prompt_lint.py` 新增 `SD_HANDLE_ON_WINDOW`（P0，把手紧贴窗）、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`（P1，窗门同侧开门 / 缺开口身份锁 / 单镜动态开门）；`continuity_lint.py` 支持 `scene.openings` + `scene.opening_identity_lock`，新增 `HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED`（P0）、`DYNAMIC_DOOR_OPEN_BLOCKED` / `OPENING_IDENTITY_UNLOCKED`（P1）。命中即退出码 1，**阻断交付**。
+- **反推工作流 E 补开口身份逐帧审计**：逐帧登记窗 / 门的类型、屏幕侧、可开启性、把手与铰链侧、开向；「窗上有把手 / 穿窗而出 / 铰链换边」判 P0 并默认修正为「窗固定不可开启、窗框无把手、唯一出口是木门」；窗门同侧 / 相邻且含开门动作的反推交付强制拆出口镜 + 入口镜，禁止 doorway_reveal 单单元。模板见 `assets/reverse-prompt-template.md` §3.5。
+- **规则升级**：`X13` 扩展为「开口身份混淆（窗门互变 / 窗框长把手 / 穿窗而出）」并升为 P0；新增 `SD13–SD16`；判定总则 13 → 14 条（新增「开口身份锁」）；第 8 关与第 10 关各补硬阻断核查；圣经模板新增开口登记表。
+- **实测**：同一份穿帮提示词 v2.0.0 为 `P0×0 P1×0 P2×0` 放行，v2.3.0 为 `P0×0 P1×3 · 不通过（退出码 1）`；「窗框上的黄铜把手」造错样例报 `P0 SD_HANDLE_ON_WINDOW`；合规拆镜出口镜 0 个 P0/P1；已有样例回归结果不变。
 
 ## v2.0.0 更新了什么
 
@@ -85,7 +94,8 @@ python scripts/continuity_lint.py assets/example_case.json --json
 
 - 输入 `case.json`（`scene` 连戏圣经 + `shots[]` 每镜声明）；退出码同上。
 - 自带带错示例 `assets/example_case.json` → **P0×1（主光与影子同侧）、P1×8（色温漂移、杯子状态倒退、反打未镜像等）、P2×2**。
-- 覆盖：同镜主光/影子同侧（P0）、反打未镜像（P1）、未声明色温/时段/道具/角色状态漂移（P1）、运动方向翻转跳轴（P1）、跨镜站位瞬移 `CHARACTER_POSITION_JUMP`（P1），以及空间切换未声明、出画后再入画、开门未登记、新空间词、提示词自由文本矛盾等 P2 启发式提示。
+- 覆盖：同镜主光/影子同侧（P0）、反打未镜像（P1）、未声明色温/时段/道具/角色状态漂移（P1）、运动方向翻转跳轴（P1）、跨镜站位瞬移 `CHARACTER_POSITION_JUMP`（P1），**开口身份硬阻断（`HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED` P0，`DYNAMIC_DOOR_OPEN_BLOCKED` / `OPENING_IDENTITY_UNLOCKED` P1）**，以及空间切换未声明、出画后再入画、开门未登记、新空间词、提示词自由文本矛盾等 P2 启发式提示。
+- `seedance_prompt_lint.py` 同样新增开口身份硬阻断：`SD_HANDLE_ON_WINDOW`（P0）、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`（P1）。窗门同侧且含开门动作时，必须拆成「出口镜（窗在画外）+ 入口镜（B 场独立首帧）」，并在锁里写「窗固定不可开启、窗框无把手、唯一出口是木门」。
 
 全部错误码的级别、含义、修复与回报模板见 `references/self-check-errors.md`。
 
@@ -128,9 +138,9 @@ continuity-guard/
     └── S03_night_living_room/       # 5 镜实测案例：圣经 v4 + 提示词 + 终稿 case
 ```
 
-## 十三条判定总则
+## 十四条判定总则
 
-没时间看参考文档时，记住这 13 条：
+没时间看参考文档时，记住这 14 条：
 
 1. **一镜一主光**：主光来自某侧，影子必落向相反侧。
 2. **有影必有源，硬影必直射**：画面里找不到光源解释的硬影子，是穿帮。
@@ -145,6 +155,7 @@ continuity-guard/
 11. **反推先证据后文字**：先看帧、光、影、道具和声音再写提示词；看不清标 `(推断)`，不把原片崩坏当风格学。
 12. **锁前置、时间轴闭合**：Seedance 投喂版先写连续性锁再写时间轴；时间轴从 0 到单元结束，不留空档/重叠；>4000 字符先拆单元，删复述不删锁。
 13. **自检不过不交付**：脚本报 P0/P1 就把错误码说出来并先修；P2 逐条交代；没跑自检要明说，不许口头「已通过」。
+14. **开口身份锁（v2.3）**：窗固定不可开启、窗框无把手，门是唯一出口；窗门同侧 / 相邻且含开门动作时禁用 doorway_reveal，必须拆出口镜 + 入口镜；动态开门禁用单镜从关演到开，铰链与把手只写一次。
 
 ## 边界
 
@@ -155,19 +166,21 @@ continuity-guard/
 
 ## 版本与更新
 
-当前版本 **v2.0.0**（2026-12-24），对应 git tag `v2.0.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.3.0**（2026-12-25），对应 git tag `v2.3.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
+| v2.3.0 | 2026-12-25 | 开口身份硬阻断（窗框长把手 / 窗门同侧开门 / 动态开门 P0/P1）；反推补开口身份逐帧审计；总则 14 条 |
 | v2.0.0 | 2026-12-24 | Seedance 2.5/2.6 主用；新增工作流 E 反推提示词；自检报错协议 + `seedance_prompt_lint.py`；总则 13 条、清单 10 关；SD 类穿帮 |
 | v1.5.0 | 2026-12-24 | 新增工作流 D 换场交接；lint 增跨镜站位 / 空间切换检查；总则 10 条、清单 9 关 |
 | v1.0.0 | 2026-12-20 | 首个版本：工作流 A/B/C、8 条总则、7 关清单、基础 lint、4 镜示例 |
 
 ```bash
-# 安装当前版本 v2.0.0
-git clone --branch v2.0.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
+# 安装当前版本 v2.3.0
+git clone --branch v2.3.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 
-# 安装上一版本 v1.5.0 / v1.0.0
+# 安装上一版本 v2.0.0 / v1.5.0 / v1.0.0
+git clone --branch v2.0.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 git clone --branch v1.5.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 git clone --branch v1.0.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 ```

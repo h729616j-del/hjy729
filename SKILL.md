@@ -1,11 +1,11 @@
 ---
 name: continuity-guard
 description: 防穿帮 · 连戏监制（主用 Seedance 2.6 / 2.5）：为 AI 视频与影视分镜建立场景/灯光/道具/角色的连戏圣经，把光影方向、色温、时间、轴线锁进 Seedance 2.5 / 2.6（兼容 MiniMax H3）提示词；支持参考视频/关键帧反推提示词（reverse prompt），并在写提示词、反推、审片时强制执行脚本自检，哪里出问题就带错误码直接报错说出来，不静默通过。当用户提到穿帮、连戏、continuity、场景不一致、灯光不一致、光影跳变、色温漂移、越轴、跳轴、道具跳位、服装漂移、影子方向反了、角色出门/换房间/进走廊/一镜跨场、转场/换场/交接镜头/人物瞬移/站位对不上、反推提示词/参考视频反推/提示词还原、Seedance 2.5/2.6 提示词、即梦提示词或要求检查多个镜头/关键帧/生成片段是否一致时使用。
-version: 2.0.0
+version: 2.3.0
 agent_created: true
 ---
 
-# Continuity Guard v2（防穿帮 · 连戏监制 · Seedance 2.5/2.6 主控）
+# Continuity Guard v2.3（防穿帮 · 连戏监制 · Seedance 2.5/2.6 主控）
 
 管两件事：
 
@@ -93,14 +93,14 @@ agent_created: true
 
 角色从 A 空间进入 B 空间（出门、走廊、街道、隔壁房间、上下楼）**必须走这一套**，细则见 `references/transition-handoff.md`：
 
-1. **拆镜**：优先拆 **出口镜**（A 场，走向门/开门/出画）与 **入口镜**（B 场，从门入画），各自 5–6 秒独立生成；一镜到底标 **门洞揭示镜**（机位算 A 场，门外只写 2–4 个标志物）。
+1. **拆镜**：优先拆 **出口镜**（A 场，走向门/开门/出画）与 **入口镜**（B 场，从门入画），各自 5–6 秒独立生成；一镜到底标 **门洞揭示镜**（机位算 A 场，门外只写 2–4 个标志物）。**v2.3 硬阻断**：窗与门同侧 / 相邻且含开门动作 → 禁用 doorway_reveal，必须拆镜；单镜从「门关闭」演到「推开门」→ 禁用动态开门，出口镜停在「手搭门把、门仍关闭」，入口镜用「门已向外敞开」首帧锁门板。
 2. **填交接表**（每个跨场角色一行）：世界坐标站位 → 本机位屏幕位置（反打先镜像）、出/入画方向、服装鞋外套、发型干湿、手持与随身物、门状态、情绪步态。出口镜结束值 = 入口镜起始值。
 3. **世界 ↔ 屏幕**：`positions` 永远填本机位屏幕左右；反打结束画右 = 世界左侧 = 主机位画左，下一镜切回主机位写画左。出画方向只在同一机位方向下保持同侧。
 4. **双场景圣经**：新空间另写场景事实 + 光影锁；角色状态/服装/随身物沿用同一张表；门板/门框/墙色与 A 场衔接一致。
 5. **门/通道几何锁 7 项**：门在哪面墙、铰链侧、内开/外开、门板门框外观、门外第一眼 2–4 个标志物、门两侧互为反打的三视角表、门外声音。AI 默认会把门开向和把手侧画反。
 6. **一镜跨场硬约束**：门开前只写 A 场光与动作；门开后一句写清门外标志物 + 新光色温 + 光从哪侧灌入 + 影向改哪侧；全镜只允许一次主光切换且由开门动作触发；只揭示一次空间。
 7. **状态登记**：`props.door.state` 从 `closed` 改为 `open...`（`changed: true`）并延续；`transition`（`exit` / `entry` / `doorway_reveal`，注明 from/to）；真正换了空间的镜加 `space`；`positions` 写各人 start/end（出画 `off-screen`）。Seedance 投喂版把门开向与门状态写进连续性锁，出口/入口单元各自重申。
-8. **审片先查交接**：起点是否接上一镜终点、有无凭空换装/丢随身物、门把手与开向、两侧镜像、溢光方向与色温、出画后 A 场是否残留人物或影子。lint：`CHARACTER_POSITION_JUMP`（P1）、`SPACE_CHANGE_UNDECLARED` / `CHARACTER_REENTRY_UNDECLARED` / `DOOR_ACTION_UNTRACKED` / `SPACE_CHANGE_HINT`（P2）。
+8. **审片先查交接**：起点是否接上一镜终点、有无凭空换装/丢随身物、门把手与开向、两侧镜像、溢光方向与色温、出画后 A 场是否残留人物或影子，**窗是否固定不可开、窗框是否无把手（X13）**。lint：`CHARACTER_POSITION_JUMP`（P1）、`HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED`（P0）、`DYNAMIC_DOOR_OPEN_BLOCKED` / `OPENING_IDENTITY_UNLOCKED`（P1）、`SPACE_CHANGE_UNDECLARED` / `CHARACTER_REENTRY_UNDECLARED` / `DOOR_ACTION_UNTRACKED` / `SPACE_CHANGE_HINT`（P2）；提示词层 `SD_HANDLE_ON_WINDOW`（P0）、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`（P1）。
 
 ## 工作流 E：反推提示词（Reverse Prompt，Seedance 2.5/2.6）
 
@@ -109,11 +109,12 @@ agent_created: true
 1. **先声明上限**（`E09`）：反推拿不到原作者提示词，只能从画面挖细；看不清的标 `(推断)`，不承诺「一模一样」。
 2. **先探针后看图**：视频用 `ffprobe` / `ffmpeg`（或 `seedance-ai-film-yhy` 的 `scripts/reverse_probe.py`）拿时长/分辨率/帧率/切镜点/每镜首中尾帧；探测失败报 `E04`，改手动抽帧并标「切点为推断」。动作密集段、表情转折段、台词段按每秒补帧——只看三联帧写不出逐秒动作。
 3. **逐镜连戏拆解（16 项）**：时间 / 景别机位 / 焦段运镜 / 构图站位 / 光线 / 影子 / 道具位置与状态 / 人物状态 / 空间锚点 / 轴线 / 动作分解 / 表演信号 / 色彩 / 声音分层 / 转场 / **穿帮标注**；同时建反推圣经与状态台账。原片自带穿帮（影子反、杯子瞬移、左右手互换、换装）逐条记位置与秒数；**改编/默认模式按物理合理修正并列出修正清单**，用户要求复刻瑕疵才保留。
+3.5 **开口身份逐帧审计（v2.3 强制）**：逐帧登记每个开口的类型（窗/门/通道）、屏幕侧、是否可开启、把手侧、铰链侧、开向；「窗框长门把手 / 手拧窗上的把手 / 穿窗而出 / 铰链把手换边」一律判 P0 并默认修正为「窗固定不可开启、窗框无把手、唯一出口是木门」；窗门同侧 / 相邻且含开门动作的反推交付**强制拆出口镜 + 入口镜**，禁止输出 doorway_reveal 单单元。模板见 `assets/reverse-prompt-template.md` §3.5。
 4. **反推提示词**：先出资产绑定表（`@图片1…`；按主体计数：每人物 1、每场景 1、关键道具 1；15s ≤4 张、30s ≤6 张）→ 按生成单元（≤15s）写 Seedance 中文投喂版：资产绑定 → 连续性锁前置 → 时间轴对齐原片切镜节奏（单元内秒数从 0 起）→ 声音分层 → 禁止项；原片字幕/水印/真人长相/受保护台词音乐**不迁移**（换原创，标 `(改编)`）。
 5. **自检并报错**：把反推提示词写入文件跑 `seedance_prompt_lint.py --duration <单元秒数>`；有结构化 `case.json` 再跑 `continuity_lint.py`。P1 未清零先修再报；回复带自检结果与阻断项清单。人工补查：反推穿帮是否修正、推断项是否标注、人物是否换锁、台词时长是否装得下。
 6. **交付**：上限声明 → 节奏摘要 → 逐镜拆解表 → 反推圣经 + 原片穿帮清单 → 资产包 → 投喂版提示词 → 自检报错结果 → 风险与替代拍法。
 
-## 判定总则（没时间看参考时，只记这 13 条）
+## 判定总则（没时间看参考时，只记这 14 条）
 
 1. **一镜一主光**：主光来自某侧，影子必落向相反侧（左→右、右→左、正前→身后、背后→朝镜头、顶→脚底）。
 2. **有影必有源，硬影必直射**：画面里找不到任何光源能解释的硬影子是穿帮；阴天/柔光下的锐利影子也是穿帮。
@@ -128,6 +129,7 @@ agent_created: true
 11. **反推先证据后文字**：先看帧、光、影、道具和声音，再写提示词；看不清标 `(推断)`，不编原片没发生的事，不把原片崩坏当风格学。
 12. **锁前置、时间轴闭合**：Seedance 投喂版先写连续性锁再写时间轴；时间轴从 0 连到单元结束，不留空档/重叠；超 4000 字符先拆单元，删复述不删锁。
 13. **自检不过不交付**：脚本报 P0/P1 就把错误码说出来并先修；P2 逐条交代；没跑自检要明说，不许口头「已通过」。
+14. **开口身份锁（v2.3）**：窗固定不可开启、窗框无把手，门是唯一出口；窗与门同侧 / 相邻且含开门动作时禁用 doorway_reveal，必须拆出口镜 + 入口镜；动态开门禁用单镜从关演到开，铰链与把手只写一次。脚本硬阻断：`SD_HANDLE_ON_WINDOW` / `SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`、`HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED` / `DYNAMIC_DOOR_OPEN_BLOCKED`。
 
 ## 参考与工具（按需读，不要全量塞进上下文）
 
@@ -158,8 +160,8 @@ python scripts/seedance_prompt_lint.py <prompt.md> [--duration 6] [--max-chars N
 python scripts/continuity_lint.py <case.json> [--json]
 ```
 
-- `seedance_prompt_lint.py`：退出码 `0` 无 P0/P1；`1` 有 P0/P1（阻断）；`2` 文件/格式错误。它读取：单文件纯提示词（整个文件 = 1 个生成单元），或 Markdown（提示词围栏各为 1 单元，标题作单元名；标题含「资产」的章节作资产清单，与正文 `@图片N/@视频N/@音频N` 对账）。检查：时间轴（`SD_TIME_*`、`SD_NO_TIME_SEGMENTS`、`SD_DURATION_MISMATCH`）、时长（`SD_UNIT_TOO_LONG`）、字符（`SD_CHAR_OVER_HARD` / `SD_CHAR_OVER_MAX` / `SD_CHAR_OVER_BUDGET` / `SD_CHAR_UNDER_DENSITY`）、占位符（`SD_PLACEHOLDER_LEFT`）、禁止项（`SD_SUBTITLE_RULE_MISSING` / `SD_BGM_RULE_MISSING` / `SD_WATERMARK_RULE_MISSING`）、声音（`SD_SOUND_MISSING`）、连戏锚点（`SD_LIGHT_ANCHOR_MISSING` / `SD_SHADOW_ANCHOR_MISSING` / `SD_STATE_ANCHOR_MISSING`）、资产绑定（`SD_ASSET_UNKNOWN` / `SD_ASSET_UNUSED` / `SD_ASSET_TABLE_MISSING` / `SD_ASSET_NOT_BOUND` / `SD_ASSET_NO_BINDING`）。全部错误码解释与回复模板见 `references/self-check-errors.md`。
-- `continuity_lint.py`：退出码 `0` 无 P0/P1；`1` 有 P0/P1；`2` 文件/格式错误。字段以 `assets/example_case.json` 为准：`scene`（圣经）+ `shots[]`（每镜）。方向类用 `left/right/front/back/top/below`；影子用 `left/right/front/back/down/top`。`props.location` 按主机位视角登记；`positions` 按当前机位屏幕左右（反打自动换算世界坐标）；变化用 `overrides` / `changed: true` / `crossed_axis: true` / `lighting_change: true` 显式声明；跨场用 `space` / `transition` / `positions`。未声明偏离报 P0/P1；脚本对提示词自由文本只给 P2 启发式，需人工复核。
+- `seedance_prompt_lint.py`：退出码 `0` 无 P0/P1；`1` 有 P0/P1（阻断）；`2` 文件/格式错误。它读取：单文件纯提示词（整个文件 = 1 个生成单元），或 Markdown（提示词围栏各为 1 单元，标题作单元名；标题含「资产」的章节作资产清单，与正文 `@图片N/@视频N/@音频N` 对账）。检查：时间轴（`SD_TIME_*`、`SD_NO_TIME_SEGMENTS`、`SD_DURATION_MISMATCH`）、时长（`SD_UNIT_TOO_LONG`）、字符（`SD_CHAR_OVER_HARD` / `SD_CHAR_OVER_MAX` / `SD_CHAR_OVER_BUDGET` / `SD_CHAR_UNDER_DENSITY`）、占位符（`SD_PLACEHOLDER_LEFT`）、禁止项（`SD_SUBTITLE_RULE_MISSING` / `SD_BGM_RULE_MISSING` / `SD_WATERMARK_RULE_MISSING`）、声音（`SD_SOUND_MISSING`）、连戏锚点（`SD_LIGHT_ANCHOR_MISSING` / `SD_SHADOW_ANCHOR_MISSING` / `SD_STATE_ANCHOR_MISSING`）、**开口身份硬阻断（`SD_HANDLE_ON_WINDOW` P0、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN` P1）**、资产绑定（`SD_ASSET_UNKNOWN` / `SD_ASSET_UNUSED` / `SD_ASSET_TABLE_MISSING` / `SD_ASSET_NOT_BOUND` / `SD_ASSET_NO_BINDING`）。全部错误码解释与回复模板见 `references/self-check-errors.md`。
+- `continuity_lint.py`：退出码 `0` 无 P0/P1；`1` 有 P0/P1；`2` 文件/格式错误。字段以 `assets/example_case.json` 为准：`scene`（圣经）+ `shots[]`（每镜）。方向类用 `left/right/front/back/top/below`；影子用 `left/right/front/back/down/top`。`props.location` 按主机位视角登记；`positions` 按当前机位屏幕左右（反打自动换算世界坐标）；变化用 `overrides` / `changed: true` / `crossed_axis: true` / `lighting_change: true` 显式声明；跨场用 `space` / `transition` / `positions`；**开口身份用 `scene.openings`（`type` / `screen_side` / `operable` / `handle` / `adjacent_to`）+ `scene.opening_identity_lock`**，窗门同侧且含开门动作报 `WINDOW_DOOR_ADJACENCY_BLOCKED`（P0）、窗标可开或有把手报 `HANDLE_ON_WINDOW`（P0）、单镜动态开门报 `DYNAMIC_DOOR_OPEN_BLOCKED`（P1）。未声明偏离报 P0/P1；脚本对提示词自由文本的方向/色温/时间只给 P2 启发式，但**开口身份是确定性 P0/P1 硬阻断**。
 - **两个脚本都只做确定性核对**：脚本不覆盖的（表演是否自然、镜头是否好看、原片版权）由人工负责，但不能因此跳过脚本。
 
 ## 边界

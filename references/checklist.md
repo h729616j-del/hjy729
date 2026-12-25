@@ -102,6 +102,9 @@
 - [ ] 光溢出：开门后新光从门口哪侧灌入、影子朝哪、旧主光退为环境；色温与 B 场入口镜一致
 - [ ] 人物出画后 A 场不残留她的影子/随身物；B 场不出现不该在场的人
 - [ ] 一镜跨场（门洞揭示）只揭示一个空间、一次主光切换；没有把走廊细节蔓延进客厅
+- [ ] 门与临街窗并排时**没有**用 doorway_reveal（否则必查 X13 穿窗而出）；动态开门帧的铰链/把手侧与关门帧一致（X14）
+- [ ] 手持物（伞、包、手机）在每一帧都与手接触，没有脱手悬浮或中途瞬移（P3/P4）
+- [ ] **开口身份逐帧审计**：窗固定不可开启、窗框无把手，门是唯一出口；没有「窗框长门把手 / 手拧窗上的把手 / 穿窗而出」；窗门同侧或相邻时已拆出口镜 + 入口镜，未用 doorway_reveal（脚本阻断：`HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED` P0，`DYNAMIC_DOOR_OPEN_BLOCKED` P1）
 
 不通过 → X1–X12；lint `CHARACTER_POSITION_JUMP`（P1）、`SPACE_CHANGE_UNDECLARED` / `CHARACTER_REENTRY_UNDECLARED` / `DOOR_ACTION_UNTRACKED` / `SPACE_CHANGE_HINT`（P2）。
 
@@ -134,6 +137,7 @@ python scripts/continuity_lint.py <case.json>       # 有结构化 case 时
 - [ ] 禁止项：`不要字幕`（`SD_SUBTITLE_RULE_MISSING` 为 P1）、`不要 BGM`、`不要水印`、`不要随机切镜`；台词段有「画面底部干净无文字叠加」
 - [ ] 声音分层：环境声 / 音效 / 台词 / 音乐 / 静音段（`SD_SOUND_MISSING`）
 - [ ] 无残留占位符 `<人物>` / TODO / 待填 / XXX（`SD_PLACEHOLDER_LEFT`）
+- [ ] **开口身份硬阻断全过**：`SD_HANDLE_ON_WINDOW`（P0）、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`（P1）均为 0；有窗门同侧或开门动作时已拆镜 + 锁「窗固定不可开启、窗框无把手、唯一出口是木门」
 - [ ] 反推交付另查：上限声明（`E09`）、推断项已标 `(推断)`、原片穿帮已修正或说明、人物/台词/音乐已换原创、原片字幕水印不迁移
 - [ ] 回复里已写 `自检结果：… · 通过/不通过（退出码 _）`；P0/P1 未清零不得写「可投喂/已完成」；P2 已逐条说明
 - [ ] 没跑脚本时已写 `【自检未运行】原因：…`（`E08`），未假装通过

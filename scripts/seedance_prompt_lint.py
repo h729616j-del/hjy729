@@ -214,6 +214,107 @@ def _fmt_num(v: float) -> str:
     return f"{v:g}"
 
 
+# --------------------------------------------------------------------------- #
+# 开口身份审计（v2.3）：窗不可开、门只此一扇；窗门同侧禁单镜动态开门
+# 依据：真实压测中「画左雨窗 + 后墙画左木门」同侧，模型让窗口长出黄铜门把手并
+#       让人物从窗户出门；纯文本 lint 当时给出 0 报错，因此升为确定性 P0/P1 阻断。
+# --------------------------------------------------------------------------- #
+
+_SIDE_TOKEN = (r"(?:后墙画左|后墙画右|画左|画右|左侧|右侧|左墙|右墙|"
+               r"frame[-\s]?(?:left|right)|(?:camera|screen)[-\s]?(?:left|right)|左|右)")
+_OPENING_RE = re.compile(
+    r"(?P<side>" + _SIDE_TOKEN + r")[^。；;\n，,]{0,10}?"
+    r"(?P<kind>玻璃窗|落地窗|窗户|窗框|窗|木门|房门|门框|门)"
+)
+_DOOR_ACTION_RE = re.compile(
+    r"(?:推开|拉开|把门|打开门|拧开|握住|手搭上|跨过门槛|走出门|出门|门把(?:手)?|"
+    r"合页|铰链|向外开|向内开|opens? the door|swings? the door|pushes? the door|"
+    r"pulls? the door|door handle|hinge)"
+)
+_DOOR_OPEN_STATE_RE = re.compile(
+    r"(?:门(?:保持|仍)?关闭|关闭的(?:木)?门|closed door|door (?:stays |remains )?closed)"
+)
+_HANDLE_WORD_RE = re.compile(r"(?:把手|门把|合页|铰链|handle|hinge)")
+_OPENING_LOCK_RE = re.compile(
+    r"(?:窗(?:框)?(?:固定|不可开|不开启|无把手|只作|只做|不打主光)|唯一出口|只从(?:木)?门|"
+    r"开口身份锁|出口镜|入口镜|拆镜|拆成|"
+    r"window[^。\n]{0,14}(?:not operable|fixed|no handle|closed)|"
+    r"split(?: into)? (?:exit|entry) shot)"
+)
+_SPLIT_DECL_RE = re.compile(r"(?:出口镜|入口镜|拆镜|拆成|split|exit shot|entry shot)")
+
+
+def _norm_opening_side(tok: Optional[str]) -> Optional[str]:
+    if not tok:
+        return None
+    low = tok.lower()
+    if "右" in tok or "right" in low:
+        return "right"
+    if "左" in tok or "left" in low:
+        return "left"
+    return None
+
+
+def _check_opening_identity(body: str, unit: Unit, add) -> None:
+    """窗门身份硬阻断：窗门同侧 + 开门动作 / 窗上长把手 / 动态开门 / 缺开口身份锁。"""
+    windows: Set[str] = set()
+    doors: Set[str] = set()
+    for m in _OPENING_RE.finditer(body):
+        side = _norm_opening_side(m.group("side"))
+        if side is None:
+            continue
+        if "窗" in m.group("kind"):
+            windows.add(side)
+        else:
+            doors.add(side)
+
+    has_window = bool(re.search(r"(?:窗|window)", body, re.I))
+    has_door = bool(re.search(r"(?:门|door)", body, re.I))
+    door_action = bool(_DOOR_ACTION_RE.search(body))
+    handle_word = bool(_HANDLE_WORD_RE.search(body))
+    lock_decl = bool(_OPENING_LOCK_RE.search(body))
+    split_decl = bool(_SPLIT_DECL_RE.search(body))
+
+    # 1) 直白错误：同一句里窗与把手绑定（窗框长门把手，截图中的 P0）
+    for raw in re.split(r"(?<=[.!?。！？；;\n])\s*", body):
+        if not (re.search(r"(?:窗|window)", raw, re.I) and _HANDLE_WORD_RE.search(raw)):
+            continue
+        handle_at_window = re.search(
+            r"(?:窗|window)[^。；;\n]{0,8}?(?:把手|门把|handle)", raw, re.I)
+        handle_on_door = re.search(
+            r"(?:门把手|门把|door handle|handle of the door|门[^。；;\n]{0,14}?把手)", raw, re.I)
+        neg_window_handle = re.search(r"(?:窗框无把手|窗无把手|窗没有把手|no handle)", raw, re.I)
+        if handle_at_window and not (handle_on_door or neg_window_handle):
+            add("P0", "SD_HANDLE_ON_WINDOW", unit,
+                f"「把手」紧贴「窗」且未明确归属到门，模型会把门把手画在窗框上：{raw[:70]}",
+                "把把手明确归属到「深绿木门的黄铜把手」，并写「窗框固定、无把手、不可开启」；必要时拆镜。")
+
+    # 2) 窗与门同侧 + 开门/把手动作 → 开口身份混淆高危（P1 阻断）
+    same_side = windows & doors
+    if same_side and door_action:
+        add("P1", "SD_WINDOW_DOOR_SIDE_COLLISION", unit,
+            f"窗与门都写在「{'/'.join(sorted(same_side))}」侧，且本单元含开门/门把手动作；"
+            "模型会把窗当成门来开（窗框长把手、穿窗而出）。",
+            "拆成出口镜（机位转向门、窗在画外）+ 入口镜（B 场独立首帧）；"
+            "或改构图把窗移出画面，并在锁里写「窗固定不可开启，唯一出口是木门」。")
+    elif same_side:
+        add("P2", "SD_WINDOW_DOOR_SIDE_COLLISION", unit,
+            f"窗与门都写在「{'/'.join(sorted(same_side))}」侧，虽无开门动作，仍有开口身份混淆风险。",
+            "明确写「窗固定不可开启、门为唯一出口」，或拉开机位/构图距离。")
+
+    # 3) 窗门同框 + 开门动作但没写开口身份锁 → 阻断
+    if has_window and has_door and door_action and not lock_decl:
+        add("P1", "SD_OPENING_IDENTITY_UNLOCKED", unit,
+            "同单元出现窗、门与开门/门把手动作，但连续性锁没有写「窗固定不可开启、窗框无把手、唯一出口是木门」。",
+            "在连续性锁前置这句；若窗与门同侧，先按 SD_WINDOW_DOOR_SIDE_COLLISION 拆镜，不要试图靠加字硬扛。")
+
+    # 4) 单镜从「门关闭」演到「把门推开」→ 动态开门会重画门板、铰链与把手换边（P1 阻断）
+    if _DOOR_OPEN_STATE_RE.search(body) and door_action and not split_decl:
+        add("P1", "SD_DYNAMIC_DOOR_OPEN", unit,
+            "同一生成单元内让模型从「门关闭」演到「推开门」，动态开门时模型会重画门板导致铰链/把手换边、开门方向反。",
+            "出口镜停在「手搭上门把、门仍关闭」，入口镜用「门已向外敞开」的首帧锁门板；两段独立生成。")
+
+
 def lint_text(text: str, name: str, duration: Optional[float], max_chars: Optional[int]) -> Tuple[Parsed, List[Issue], Dict[str, Any]]:
     issues: List[Issue] = []
 
@@ -372,6 +473,9 @@ def lint_text(text: str, name: str, duration: Optional[float], max_chars: Option
             add("P2", "SD_STATE_ANCHOR_MISSING", u,
                 "没有站位/左右/位置/保持/延续/锁定等状态锚点，道具与人物左右位置可能漂移。",
                 "补状态锁：人物在画左/画右、关键道具在哪、初始状态（满/半、开/关、亮/灭），并写「全程保持」。")
+
+        # ---- 5.5) 开口身份审计（v2.3 硬阻断） ----
+        _check_opening_identity(body, u, add)
 
         all_usage_refs |= _asset_refs(body)
 

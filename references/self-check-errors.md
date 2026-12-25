@@ -66,6 +66,10 @@
 | `CHARACTER_REENTRY_UNDECLARED` | P2 | 出画后再入画未声明入画/换场 |
 | `DOOR_ACTION_UNTRACKED` | P2 | 写了开门/出门但门状态未登记 |
 | `SPACE_CHANGE_HINT` | P2 | 提示词出现新空间词但无 `transition` / `space` 声明 |
+| `HANDLE_ON_WINDOW` | P0 | `scene.openings` 中窗被标为 `operable: true` 或 `handle: true`：窗框会长门把手或被推开 |
+| `WINDOW_DOOR_ADJACENCY_BLOCKED` | P0 | 窗与门同侧 / 相邻且本镜含开门或跨场动作，未拆镜：会把窗当门开（X13） |
+| `DYNAMIC_DOOR_OPEN_BLOCKED` | P1 | `doorway_reveal` 同镜从门关闭演到推开门，未拆镜：铰链与把手动态换边（X14） |
+| `OPENING_IDENTITY_UNLOCKED` | P1 | 窗门同侧 / 相邻但未声明开口身份锁（窗不可开、门为唯一出口） |
 | `PRACTICALS_MISSING` / `NEW_PRACTICAL_NOT_IN_BIBLE` | P2 | 实用光源列表与圣经不一致 |
 | `PROP_NOT_IN_BIBLE` / `CHARACTER_NOT_IN_BIBLE` | P2 | 出现圣经没登记的道具 / 角色 |
 | `PROMPT_SIDE_CONFLICT` / `PROMPT_SIDE_HINT_CONFLICT` / `PROMPT_SHADOW_CONFLICT` / `PROMPT_COLOR_HINT` / `PROMPT_TIME_CUE` | P2 | 提示词自由文本的方向/色温/时间线索与字段或圣经可能矛盾（启发式，需人工复核） |
@@ -102,6 +106,10 @@
 | `SD_ASSET_TABLE_MISSING` | P2 | 用了 `@图片N` 但文档没有「资产」章节可对账。加「## 资产包」 |
 | `SD_ASSET_NOT_BOUND` | P2 | 有资产清单但正文没有任何 `@` 绑定，资产白传 |
 | `SD_ASSET_NO_BINDING` | P2 | 全文无任何 `@` 资产绑定；纯文生只适合试方向 |
+| `SD_HANDLE_ON_WINDOW` | P0 | 「把手」紧贴「窗」且未归属到门，模型会把门把手画在窗框上（X13） | 写「深绿木门的黄铜把手」+「窗框固定、无把手、不可开启」；必要时拆镜 |
+| `SD_WINDOW_DOOR_SIDE_COLLISION` | P1 | 窗与门都写在同侧且含开门/门把手动作，窗会被当成门开（X13） | 拆出口镜（窗在画外）+ 入口镜（B 场独立首帧）；或改构图分离窗门 + 补开口身份锁 |
+| `SD_OPENING_IDENTITY_UNLOCKED` | P1 | 窗、门与开门动作同单元，但锁里没写「窗固定不可开启、窗框无把手、唯一出口是木门」 | 把开口身份锁前置到连续性锁；同侧时先按上条拆镜，不靠加字硬扛 |
+| `SD_DYNAMIC_DOOR_OPEN` | P1 | 同单元从「门关闭」演到「推开门」，动态开门会重画门板导致铰链/把手换边（X14） | 出口镜停在「手搭门把、门仍关闭」，入口镜用「门已向外敞开」首帧锁门板 |
 | `SD_DURATION_ARG_IGNORED` | P2 | 多单元文档传了 `--duration` 被忽略（按各单元末段时间推断） |
 
 ## 6. 交付前闸门（Gate）
