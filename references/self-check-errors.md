@@ -72,7 +72,10 @@
 | `OPENING_IDENTITY_UNLOCKED` | P1 | 窗门同侧 / 相邻但未声明开口身份锁（窗不可开、门为唯一出口） |
 | `PRACTICALS_MISSING` / `NEW_PRACTICAL_NOT_IN_BIBLE` | P2 | 实用光源列表与圣经不一致 |
 | `PROP_NOT_IN_BIBLE` / `CHARACTER_NOT_IN_BIBLE` | P2 | 出现圣经没登记的道具 / 角色 |
-| `PROMPT_SIDE_CONFLICT` / `PROMPT_SIDE_HINT_CONFLICT` / `PROMPT_SHADOW_CONFLICT` / `PROMPT_COLOR_HINT` / `PROMPT_TIME_CUE` | P2 | 提示词自由文本的方向/色温/时间线索与字段或圣经可能矛盾（启发式，需人工复核） |
+| `PROMPT_LIGHT_SHADOW_SAME_SIDE` | P0 | 中文提示词同一句内主光与影子落向同侧（物理不成立） |
+| `LIGHT_CHANGE_UNDECLARED_IN_TEXT` | P1 | 中文提示词写了主光切换/影向翻转，本镜未声明 `lighting_change` 或 `overrides` |
+| `CHANGE_BUDGET_OVERLOAD` | P1 | 单镜高难变化 >2 项（换空间/光影变更/开门/时段/角色服装手持/道具变化），须拆镜 |
+| `PROMPT_SIDE_CONFLICT` / `PROMPT_SIDE_HINT_CONFLICT` / `PROMPT_SHADOW_CONFLICT` / `PROMPT_COLOR_HINT` / `PROMPT_TIME_CUE` | P2 | 英文提示词自由文本的方向/色温/时间线索与字段或圣经可能矛盾（启发式，需人工复核） |
 
 ## 5. Seedance 提示词检查（SD 类，`seedance_prompt_lint.py` 报）
 
@@ -110,6 +113,17 @@
 | `SD_WINDOW_DOOR_SIDE_COLLISION` | P1 | 窗与门都写在同侧且含开门/门把手动作，窗会被当成门开（X13） | 拆出口镜（窗在画外）+ 入口镜（B 场独立首帧）；或改构图分离窗门 + 补开口身份锁 |
 | `SD_OPENING_IDENTITY_UNLOCKED` | P1 | 窗、门与开门动作同单元，但锁里没写「窗固定不可开启、窗框无把手、唯一出口是木门」 | 把开口身份锁前置到连续性锁；同侧时先按上条拆镜，不靠加字硬扛 |
 | `SD_DYNAMIC_DOOR_OPEN` | P1 | 同单元从「门关闭」演到「推开门」，动态开门会重画门板导致铰链/把手换边（X14） | 出口镜停在「手搭门把、门仍关闭」，入口镜用「门已向外敞开」首帧锁门板 |
+| `SD_LIGHT_SHADOW_SAME_SIDE` | P0 | 同一句里主光自画左/右来、影子也落向同侧。把影向改为相反侧 |
+| `SD_CHANGE_BUDGET_OVERLOAD` | P1 | 单单元高难变化 >2 项（换空间/主光切换/影向翻转/动态开门/服装干湿/手持变化/时段/反打）。拆独立单元，每段 ≤2 项 |
+| `SD_LIGHT_SWITCH_NO_SHADOW_TARGET` | P1 | 光变句没写变化后的影子落向。补「影子随即改落向画右」 |
+| `SD_LIGHT_SWITCH_NO_TRIGGER` | P2 | 光变句没有秒数或触发动作锚点。补「第 3 秒门开瞬间」 |
+| `SD_SEGMENT_OVERDENSE` | P1 | 单段 <2s 却含切镜/开门/光变等动作。拉长到 ≥2s 或拆单元 |
+| `SD_CUT_NO_REANCHOR` | P1 | 以切镜开头的段没有重申光向/影向/站位/道具状态。段首补锚点句 |
+| `SD_CUT_TOO_FREQUENT` | P2 | 切镜段数超过时长 ÷3（且 >3 段）。合并连续动作或拆单元 |
+| `SD_HANDHELD_UNLOCKED` | P1 | 手持物操作段没有锁「始终在左手/右手」。逐段补锁手句 |
+| `SD_ASSET_NO_SCOPE` | P2 | `@图片N` 绑定句没写「只参考…、不参考…」。补范围限定防误抄光线/背景 |
+| `SD_AXIS_FLIP_UNLOCKED` | P1 | 出现反打/换轴但未写镜像或轴线同侧。补约束 |
+| `SD_TIME_OF_DAY_CONFLICT` | P1 | 同单元同时出现未否定的夜戏词与白昼词。统一时段或拆单元 |
 | `SD_DURATION_ARG_IGNORED` | P2 | 多单元文档传了 `--duration` 被忽略（按各单元末段时间推断） |
 
 ## 6. 交付前闸门（Gate）

@@ -362,6 +362,51 @@ def _check_transition_prompt(shot: Dict[str, Any], prompt: str, space_switched: 
 
 
 # --------------------------------------------------------------------------- #
+# 中文提示词精度检查（v2.4）：原启发式只覆盖英文，中文光向/影向同侧漏检
+# --------------------------------------------------------------------------- #
+
+_CN_LIGHT_FROM_RE = re.compile(
+    r"(?:主光|光源|暖[金黄白]?光|冷[青白蓝]?光|暖\s*\d{3,5}\s*K|冷\s*\d{3,5}\s*K|"
+    r"逆光|夕阳|路灯|台灯|吊灯|壁灯|日光|阳光|月光)[^。；;\n]{0,22}?"
+    r"(?:自|从|由|在)\s*(画左|画右|左侧|右侧)"
+)
+_CN_SHADOW_TOWARD_RE = re.compile(
+    r"(?:软影|影子|长影|投影|暗影)[^。；;\n]{0,18}?"
+    r"(?:落向|朝向|朝|投向|倒向|往)\s*(画左|画右|左侧|右侧)"
+)
+_CN_LIGHT_SWITCH_RE = re.compile(
+    r"主光切换|主光改|成为新主光|新主光|暖光退为|影向改|影子(?:随即)?改落向|软影改"
+)
+
+
+def _cn_side(tok: str) -> Optional[str]:
+    return {"画左": "left", "左侧": "left", "左": "left",
+            "画右": "right", "右侧": "right", "右": "right"}.get(tok)
+
+
+def _check_cn_prompt_precision(shot: Dict[str, Any], prompt: str, shot_id: str,
+                               order: int, add) -> None:
+    """中文 prompt 里的光影同侧与未登记光变（确定性 P0/P1）。"""
+    for raw in [s.strip() for s in re.split(r"(?<=[。；;\n])\s*", prompt) if s.strip()]:
+        light_sides = {_cn_side(m.group(1)) for m in _CN_LIGHT_FROM_RE.finditer(raw)}
+        shadow_sides = {_cn_side(m.group(1)) for m in _CN_SHADOW_TOWARD_RE.finditer(raw)}
+        light_sides.discard(None)
+        shadow_sides.discard(None)
+        if light_sides and shadow_sides and light_sides == shadow_sides:
+            side = next(iter(light_sides))
+            add("PROMPT_LIGHT_SHADOW_SAME_SIDE", "P0", shot_id,
+                f"提示词同一句内主光自{'画左' if side == 'left' else '画右'}来、影子也落向同侧，物理不成立：{raw[:70]}",
+                f"把影子落向改为{'画右' if side == 'left' else '画左'}，并同步修正 shadow_toward 字段。",
+                field="prompt", order=order)
+    if _CN_LIGHT_SWITCH_RE.search(prompt) and not shot.get("lighting_change") \
+            and not overridden(shot, "lighting", "light", "色温", "光影", "key_screen_side"):
+        add("LIGHT_CHANGE_UNDECLARED_IN_TEXT", "P1", shot_id,
+            "提示词写了主光切换 / 影向翻转，但本镜未声明 lighting_change 或 overrides，后续镜头会继续沿用旧光向。",
+            "在本镜写 lighting_change: true 并在 overrides 登记旧→新色温与影向，同时更新圣经变更记录。",
+            field="lighting_change", order=order)
+
+
+# --------------------------------------------------------------------------- #
 # 主检查
 # --------------------------------------------------------------------------- #
 
@@ -806,6 +851,43 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
                 shot_id=shot_id, order=i, add=add,
             )
             _check_transition_prompt(shot, prompt, space_switched, shot_id, i, add)
+            _check_cn_prompt_precision(shot, prompt, shot_id, i, add)
+
+        # 11.5) 单镜高难变化预算（v2.4）：>2 项高难变化须拆镜，否则成片必丢状态
+        changes: List[str] = []
+        if space_switched:
+            changes.append("换空间")
+        # lighting_change 已涵盖同一次光影变更的色温/光向伴生字段，只计 1 项
+        if lighting_change:
+            changes.append("光影变更")
+        else:
+            if s_k is not None and master_k is not None and abs(s_k - master_k) > COLOR_TEMP_TOLERANCE_K \
+                    and not overridden(shot, "color_temp_k", "color_temp", "key_color_temp_k", "色温", "lighting"):
+                changes.append("色温偏离")
+            if s_side and exp_side and s_side != exp_side \
+                    and not overridden(shot, "key_screen_side", "light_side"):
+                changes.append("光向偏离")
+        if door_became_open:
+            changes.append("动态开门")
+        if s_time and scene_time and s_time != scene_time \
+                and not overridden(shot, "time_of_day", "time", "时段"):
+            changes.append("时段变化")
+        for ch, fields in (shot.get("characters") or {}).items():
+            if isinstance(fields, dict):
+                for f, fv in fields.items():
+                    if isinstance(fv, dict) and fv.get("changed") \
+                            and str(f).lower() in ("wardrobe", "wet", "held", "hair", "state"):
+                        changes.append(f"角色{ch}.{f}")
+        for k, v in (shot.get("props") or {}).items():
+            # 门的状态变化与 door_became_open 是同一件事，不重复计
+            if isinstance(v, dict) and v.get("changed") and not (str(k).lower() == "door" and door_became_open):
+                changes.append(f"道具{k}")
+        if len(changes) > 2:
+            add("CHANGE_BUDGET_OVERLOAD", "P1", shot_id,
+                f"单镜同时承载 {len(changes)} 项高难变化（{'、'.join(changes)}），超过上限 2 项；"
+                "模型无法在一段内同时重建空间、光向与状态，极易穿帮。",
+                "拆成独立镜头（出口镜 / 入口镜 / 光变镜），每段最多 2 项变化，逐镜交接起止状态。",
+                field="shots", order=i)
 
     issues.sort(key=lambda it: (it.order, SEV_RANK.get(it.severity, 9)))
     return scene_id, issues, warnings

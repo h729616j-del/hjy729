@@ -315,6 +315,157 @@ def _check_opening_identity(body: str, unit: Unit, add) -> None:
             "出口镜停在「手搭上门把、门仍关闭」，入口镜用「门已向外敞开」的首帧锁门板；两段独立生成。")
 
 
+# --------------------------------------------------------------------------- #
+# 提示词精度与镜头可执行性审计（v2.4）
+# 依据：真实压测中「提示词层 0 报错、成片 4 个 P0」——脚本只查格式与锚点是否存在，
+#       不查光影方向是否自相矛盾、单单元高难变化是否超载、切镜是否复述锚点、
+#       手持物是否逐段锁手、光变是否写清新影向。以下改为确定性 P0/P1 阻断。
+# --------------------------------------------------------------------------- #
+
+_CN_LIGHT_FROM_RE = re.compile(
+    r"(?:主光|光源|暖[金黄白]?光|冷[青白蓝]?光|暖\s*\d{3,5}\s*K|冷\s*\d{3,5}\s*K|"
+    r"逆光|夕阳|路灯|台灯|吊灯|壁灯|日光|阳光|月光)[^。；;\n]{0,22}?"
+    r"(?:自|从|由|在)\s*(画左|画右|左侧|右侧)"
+)
+_CN_SHADOW_TOWARD_RE = re.compile(
+    r"(?:软影|影子|长影|投影|暗影)[^。；;\n]{0,18}?"
+    r"(?:落向|朝向|朝|投向|倒向|往)\s*(画左|画右|左侧|右侧)"
+)
+
+_HIGH_RISK_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ("换空间", re.compile(
+        r"走出门|走进|出门|跨过门槛|从室内到室外|进入(?:房间|走廊|街道)|换场|新空间|门外|街道|走廊")),
+    ("主光切换", re.compile(
+        r"主光切换|主光改|成为新主光|新主光|暖光退为|主光从.{0,16}变为|"
+        r"(?:冷|暖)[^。；;\n]{0,10}灌入")),
+    ("影向翻转", re.compile(r"影向改|影子(?:随即)?改|影子翻|软影改|影子朝[反向]")),
+    ("动态开门", re.compile(r"推开.{0,6}门|把门推开|打开门|门向外推开|拧开.{0,6}门")),
+    ("服装/干湿变化", re.compile(r"换装|脱下|淋湿|打湿|湿透|变湿|头发湿|衣角湿")),
+    ("手持物状态变化", re.compile(r"撑开.{0,4}伞|拿起.{0,6}(?:伞|杯|手机|包)|放下.{0,6}(?:伞|杯|手机|包)|握紧折叠")),
+    ("时段变化", re.compile(r"天亮|入夜|黄昏转|从夜到|变成白天|天色渐亮")),
+    ("反打/换轴", re.compile(r"反打|切到对面|越轴|另一侧机位")),
+]
+_NIGHT_WORD_RE = re.compile(r"深夜|夜里|夜晚|夜间|午夜|夜色|夜戏|\bnight\b|\bmidnight\b", re.I)
+_DAY_WORD_RE = re.compile(r"白天|正午|中午|烈日|日光直射|清晨|上午|\bdaytime\b|\bnoon\b|\bmidday\b", re.I)
+_NEG_WORD_RE = re.compile(r"不|无|非|别|勿|避免|禁止|没有|never|no\b", re.I)
+_HANDHELD_OBJ_RE = re.compile(r"黑伞|雨伞|折叠伞|伞|咖啡杯|白瓷杯|手机|手提包|公文包|钥匙|相机")
+_HANDHELD_ACTION_RE = re.compile(r"拿起|撑开|收起|放下|递给|握住|握紧|脱手|手持|拿着|提着|搭在")
+_HAND_LOCK_RE = re.compile(r"始终在(?:左|右)手|(?:左|右)手(?:始终)?(?:握|拿|持|撑|搭)|(?:左|右)手空着|双手")
+_CUT_HEAD_RE = re.compile(r"^\s*(?:[-*•]\s*)?(?:切|切到|切回|切为|反打|镜头切|转场|切近景|切中景|切全景|特写切)")
+_SHADOW_TARGET_RE = re.compile(r"(?:影(?:子)?(?:随即)?(?:改|仍|落向|朝)|软影(?:改|仍|落向))[^。；;\n]{0,10}(画左|画右|左侧|右侧|画前|镜头方向)")
+_TRIGGER_RE = re.compile(r"第\s*\d+(?:\.\d+)?\s*秒|\d+(?:\.\d+)?s\b|瞬间|那一刻|与此同时|随后|之后|打开时|推门时")
+
+
+def _cn_side(tok: str) -> Optional[str]:
+    if tok in ("画左", "左侧", "左"):
+        return "left"
+    if tok in ("画右", "右侧", "右"):
+        return "right"
+    return None
+
+
+def _check_prompt_precision(body: str, unit: Unit, segs: List[Tuple[float, float]], add) -> None:
+    """提示词精度与镜头可执行性硬阻断。"""
+    sentences = [s.strip() for s in re.split(r"(?<=[。；;\n])\s*", body) if s.strip()]
+
+    # 1) 同句内主光与影子同侧（P0，光影物理矛盾）
+    for raw in sentences:
+        light_sides = {_cn_side(m.group(1)) for m in _CN_LIGHT_FROM_RE.finditer(raw)}
+        shadow_sides = {_cn_side(m.group(1)) for m in _CN_SHADOW_TOWARD_RE.finditer(raw)}
+        light_sides.discard(None)
+        shadow_sides.discard(None)
+        if light_sides and shadow_sides and light_sides == shadow_sides:
+            side = next(iter(light_sides))
+            cn_side = "画左" if side == "left" else "画右"
+            opposite = "画右" if side == "left" else "画左"
+            add("P0", "SD_LIGHT_SHADOW_SAME_SIDE", unit,
+                f"同一句里主光自{cn_side}来、影子也落向{cn_side}（主光与影子同侧，物理不成立）：{raw[:70]}",
+                f"把影子落向改为{opposite}，或改主光方向；先核对与 @图片 母版是否一致。")
+
+    # 2) 单单元高难变化预算（>2 项 → P1，模型无法在一段内重建）
+    hits: List[str] = []
+    for label, rx in _HIGH_RISK_PATTERNS:
+        if rx.search(body):
+            hits.append(label)
+    if len(hits) > 2:
+        add("P1", "SD_CHANGE_BUDGET_OVERLOAD", unit,
+            f"单单元同时承载 {len(hits)} 项高难变化（{'、'.join(hits)}），超过上限 2 项；"
+            "模型会漏执行或把空间/光影混叠，导致成片穿帮。",
+            "拆成独立生成单元（出口镜 / 入口镜 / 光变镜），每段最多 2 项高难变化；"
+            "变化拆开后逐段复述上一段结束状态。")
+
+    # 3) 光变/影向翻转必须在同一句里写清新影向与触发时机
+    switch_rx = [rx for label, rx in _HIGH_RISK_PATTERNS if label in ("主光切换", "影向翻转")]
+    switch_sentences = [raw for raw in sentences if any(rx.search(raw) for rx in switch_rx)]
+    if switch_sentences:
+        if not any(_SHADOW_TARGET_RE.search(raw) for raw in switch_sentences):
+            add("P1", "SD_LIGHT_SWITCH_NO_SHADOW_TARGET", unit,
+                "本单元有主光切换或影向翻转，但光变句中没有写清变化后的影子落向（画左/画右/画前）。",
+                "在光变句补「影子随即改落向画右」这类明确新影向；若影向不变，删掉「影向翻转」措辞。")
+        if not any(_TRIGGER_RE.search(raw) for raw in switch_sentences):
+            add("P2", "SD_LIGHT_SWITCH_NO_TRIGGER", unit,
+                "光变句没有秒数或触发动作锚点，光变时机不可控。",
+                "写「第 3 秒门开瞬间」或「她按下开关时」，并写明旧色温→新色温。")
+
+    # 4) 切镜过密 / 过短段含高难动作 / 切镜后无锚点复述
+    seg_times: List[Tuple[float, float, str]] = []
+    for m in _TIME_RE.finditer(body):
+        s, e = float(m.group(1)), float(m.group(2))
+        line_end = body.find("\n", m.end())
+        seg_text = body[m.end():line_end if line_end != -1 else len(body)]
+        seg_times.append((s, e, seg_text))
+    for s, e, seg_text in seg_times:
+        if e - s < 2.0 and re.search(r"切|推门|打开门|主光切换|撑开|走出", seg_text):
+            add("P1", "SD_SEGMENT_OVERDENSE", unit,
+                f"{_fmt_num(s)}-{_fmt_num(e)}s 仅 {_fmt_num(round(e - s, 2))}s 却含切镜或高难动作，"
+                "模型来不及完成状态重建，极易丢道具/换光向。",
+                "把该段拉长到 ≥2s，或把动作拆到独立单元。")
+        if _CUT_HEAD_RE.match(seg_text) and not (_LIGHT_RE.search(seg_text) or _SHADOW_RE.search(seg_text)
+                                                  or _STATE_RE.search(seg_text)):
+            add("P1", "SD_CUT_NO_REANCHOR", unit,
+                f"{_fmt_num(s)}-{_fmt_num(e)}s 以切镜开头，但该段没有重申光向/影向/站位或道具状态，切后易漂移。",
+                "段首补「与 @图片1 的光向/色温/陈设一致」或当段光影+状态锚点。")
+    if segs and len(segs) > max(3, int(segs[-1][1] // 3)):
+        add("P2", "SD_CUT_TOO_FREQUENT", unit,
+            f"单元 {_fmt_num(segs[-1][1])}s 分了 {len(segs)} 段（平均 {_fmt_num(round(segs[-1][1] / len(segs), 2))}s/段），"
+            "切镜过密会放大首尾状态衔接误差。",
+            "减少切镜，把连续动作合并在一段内；必须快切时拆成独立单元分别锁首尾。")
+
+    # 5) 手持物逐段锁手（T01 黑伞脱手悬浮）
+    for s, e, seg_text in seg_times:
+        if _HANDHELD_OBJ_RE.search(seg_text) and _HANDHELD_ACTION_RE.search(seg_text) \
+                and not _HAND_LOCK_RE.search(seg_text):
+            add("P1", "SD_HANDHELD_UNLOCKED", unit,
+                f"{_fmt_num(s)}-{_fmt_num(e)}s 出现手持物操作（伞/杯/手机/包等），但该段没有写明始终在哪只手；"
+                "模型会让道具脱手悬浮或换手瞬移。",
+                "在该段补「黑伞始终在右手」或「左手空着，右手握紧…」，跨段逐段继承。")
+
+    # 6) 资产绑定范围限定（只参考 / 不参考）
+    asset_sentences = [s for s in sentences if re.search(r"@(?:图片|视频|音频)\s*\d+\s*(?:锁定|只参考|参考)", s)]
+    if asset_sentences and not re.search(r"只参考|不参考|仅参考", body):
+        add("P2", "SD_ASSET_NO_SCOPE", unit,
+            "资产绑定句没有写「只参考…、不参考…」，模型可能把定妆图的光线/背景或场景图的人物一并抄进来（E05）。",
+            "每个 @图片N 后补「只参考…，不参考…」，如「只参考面孔服装，不参考光线背景」。")
+
+    # 7) 反打/换轴未锁镜像
+    if re.search(r"反打|切到对面|另一侧机位|越轴", body) \
+            and not re.search(r"镜像|左右(?:对调|互换|相反)|轴线同侧|不反打|不越轴|同侧不越轴", body):
+        add("P1", "SD_AXIS_FLIP_UNLOCKED", unit,
+            "单元内出现反打/换轴，但没有写左右镜像或轴线同侧约束，场景左右与人物站位会翻。",
+            "补「机位仍在轴线同侧，不反打、不越轴」；确需反打则写「屏幕左右镜像，朝向不变」。")
+
+    # 8) 互斥时段词（夜 vs 昼）
+    night_hits = [m for m in _NIGHT_WORD_RE.finditer(body)
+                  if not _NEG_WORD_RE.search(body[max(0, m.start() - 6):m.start()])]
+    day_hits = [m for m in _DAY_WORD_RE.finditer(body)
+                if not _NEG_WORD_RE.search(body[max(0, m.start() - 6):m.start()])]
+    if night_hits and day_hits:
+        add("P1", "SD_TIME_OF_DAY_CONFLICT", unit,
+            f"同一单元同时出现夜戏词「{night_hits[0].group(0)}」与白昼词「{day_hits[0].group(0)}」，"
+            "且未被否定，模型会混入日光/夜色。",
+            "统一时段；若确有昼夜过渡，拆成两个单元并在变更记录登记。")
+
+
 def lint_text(text: str, name: str, duration: Optional[float], max_chars: Optional[int]) -> Tuple[Parsed, List[Issue], Dict[str, Any]]:
     issues: List[Issue] = []
 
@@ -476,6 +627,9 @@ def lint_text(text: str, name: str, duration: Optional[float], max_chars: Option
 
         # ---- 5.5) 开口身份审计（v2.3 硬阻断） ----
         _check_opening_identity(body, u, add)
+
+        # ---- 5.6) 提示词精度与镜头可执行性审计（v2.4 硬阻断） ----
+        _check_prompt_precision(body, u, segs, add)
 
         all_usage_refs |= _asset_refs(body)
 

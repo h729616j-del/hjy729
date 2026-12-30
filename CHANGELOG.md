@@ -2,6 +2,37 @@
 
 本项目的所有重要变更都记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v2.4.0] - 2026-12-30
+
+针对「提示词说得不准确、镜头还是穿帮」的问题做精度升级：v2.3.0 只堵住开口身份，格式全对、时间轴闭合、锚点齐全的提示词仍可能因**光影方向自相矛盾、单单元塞太多高难变化、切镜丢状态、手持物脱手**而生成穿帮片。v2.4.0 把这 7 类问题做成脚本级 P0/P1 硬阻断。
+
+### 新增（脚本硬阻断）
+
+- `scripts/seedance_prompt_lint.py` 新增**提示词精度与镜头可执行性审计**：
+  - `SD_LIGHT_SHADOW_SAME_SIDE`（**P0**）：同句主光与影向同侧。
+  - `SD_CHANGE_BUDGET_OVERLOAD`（**P1**）：单单元高难变化 >2 项（换空间 / 主光切换 / 影向翻转 / 动态开门 / 服装干湿 / 手持变化 / 时段 / 反打换轴）。
+  - `SD_LIGHT_SWITCH_NO_SHADOW_TARGET`（**P1**）/ `SD_LIGHT_SWITCH_NO_TRIGGER`（P2）：光变句没写清新影向或触发时机。
+  - `SD_SEGMENT_OVERDENSE`（**P1**）/ `SD_CUT_NO_REANCHOR`（**P1**）/ `SD_CUT_TOO_FREQUENT`（P2）：单段 <2s 含高难动作、切镜段没重申锚点、切镜过密。
+  - `SD_HANDHELD_UNLOCKED`（**P1**）：手持物操作段没逐段锁「始终在左手/右手」。
+  - `SD_AXIS_FLIP_UNLOCKED`（**P1**）/ `SD_TIME_OF_DAY_CONFLICT`（**P1**）/ `SD_ASSET_NO_SCOPE`（P2）：反打未锁镜像、夜昼词互斥、资产绑定缺「只参考/不参考」。
+- `scripts/continuity_lint.py` 补齐中文 prompt 审计与变化预算：
+  - `PROMPT_LIGHT_SHADOW_SAME_SIDE`（**P0**）：中文提示词同句主光与影向同侧（原英文启发式漏检）。
+  - `LIGHT_CHANGE_UNDECLARED_IN_TEXT`（**P1**）：提示词写了主光切换 / 影向翻转，本镜未声明 `lighting_change`。
+  - `CHANGE_BUDGET_OVERLOAD`（**P1**）：单镜高难变化 >2 项（同源伴生字段合并计一次，避免误伤反打镜）。
+
+### 变更
+
+- `SKILL.md` 升 **2.4.0**：工作流 B 新增第 6 步精度硬约束；判定总则 14 → **16 条**（新增「单单元变化预算 ≤2」「提示词要可执行」）；两个 lint 用法同步新错误码。
+- `references/seedance-2x.md` 新增 §5「提示词精度与镜头可执行性」与拆镜配方。
+- `references/blooper-taxonomy.md` 新增 `SD17–SD22`；`references/self-check-errors.md` 补齐 3 条 CL 与 11 条 SD 新码；`references/checklist.md` 第 10 关补精度硬阻断核查。
+- `assets/example_seedance_prompt.md` 资产绑定补「只参考…、不参考…」，作为 v2.4 规范示范。
+
+### 校验
+
+- 真实穿帮压测提示词（10s 雨夜咖啡馆→街道）：v2.3.0 `P0×0 P1×3` → v2.4.0 **`P0×0 P1×4 · 不通过`**（新增 `SD_CHANGE_BUDGET_OVERLOAD`，7 项高难变化）；对应 case **`P0×1 P1×2 · 不通过`**（新增 `CHANGE_BUDGET_OVERLOAD`，4 项）。
+- 造错验证：光影同侧报 `P0 SD_LIGHT_SHADOW_SAME_SIDE` / `P0 PROMPT_LIGHT_SHADOW_SAME_SIDE`；手持未锁手、切镜无锚点、光变无新影向、反打未锁镜像、夜混白天、未登记光变均按预期报 P1。
+- 回归：`assets/example_seedance_prompt.md`、`T02_seedance_prompt_v2.md`、S03 终稿、T02 case 均 `P0×0 P1×0 P2×0`；`assets/example_case.json` 保持 `P0×1 P1×8 P2×2`；版本/引用完整性校验通过。
+
 ## [v2.3.0] - 2026-12-25
 
 修复真实压测暴露的 **「明明是窗户，怎么就变成门了」** 严重穿帮（窗框长出黄铜门把手、人物伸手拧窗上的把手、随后穿窗而出）：上一版只补了文档软约束、两个 lint 仍报 0 报错放行，本版把开口身份升级为**脚本级 P0/P1 硬阻断**，并补齐反推工作流对该穿帮的审计。

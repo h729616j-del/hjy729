@@ -142,6 +142,12 @@
 | SD14 | 窗与门写在同侧且含开门动作，模型把窗当门开 | 同侧开口身份未分离 | 拆出口镜 + 入口镜或改构图；`SD_WINDOW_DOOR_SIDE_COLLISION`（P1） |
 | SD15 | 窗门同框 + 开门动作却没写「窗不可开、唯一出口是门」 | 连续性锁只锁光向与道具，漏锁开口身份 | 锁前置补开口身份锁；`SD_OPENING_IDENTITY_UNLOCKED`（P1） |
 | SD16 | 单镜从「门关闭」演到「推开门」，铰链把手换边、开向反 | 动态开门让模型重画门板 | 出口镜停在手搭门把，入口镜用「门已敞开」首帧；`SD_DYNAMIC_DOOR_OPEN`（P1） |
+| SD17 | 提示词同句写「主光自画右来，影落向画右」，成片影向与光向同侧 | 提示词自身物理矛盾，校验只查「有没有影字」没查方向 | 影子改为落向画左；`SD_LIGHT_SHADOW_SAME_SIDE`（P0）、中文 case `PROMPT_LIGHT_SHADOW_SAME_SIDE`（P0） |
+| SD18 | 10 秒一段塞「换空间 + 换主光 + 翻影向 + 动态开门 + 淋湿 + 撑伞」，提示词 0 报错但成片 4 个 P0 | 单单元高难变化超载，超出模型空间重建能力 | 拆出口镜 + 入口镜等独立单元，每段 ≤2 项；`SD_CHANGE_BUDGET_OVERLOAD` / `CHANGE_BUDGET_OVERLOAD`（P1） |
+| SD19 | 写了「门开时冷光灌入」，成片光色变了但影子没翻 | 光变句没写清新影向，也没写触发秒数 | 补「第 3 秒门开瞬间…影子随即改落向画右」；`SD_LIGHT_SWITCH_NO_SHADOW_TARGET`（P1）、`SD_LIGHT_SWITCH_NO_TRIGGER`（P2）、`LIGHT_CHANGE_UNDECLARED_IN_TEXT`（P1） |
+| SD20 | 切镜后道具/站位/光向漂移，或 1 秒一段来不及做完动作 | 切镜过密、切后段首句不复述锚点 | 单段 ≥2s、切镜段首句复述光向与状态；`SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR`（P1）、`SD_CUT_TOO_FREQUENT`（P2） |
+| SD21 | 黑伞/杯子/手机脱手悬浮、中途换手或凭空消失 | 只写「拿起伞/撑开伞」，没逐段锁「始终在右手」 | 每个手持物操作段补锁手句；`SD_HANDHELD_UNLOCKED`（P1） |
+| SD22 | 反打没镜像、机位绕到轴另一侧导致左右翻转；或参考图光线/背景被误抄、夜戏混入白昼词 | 没写镜像/轴线同侧，`@图片N` 没写范围限定，时段词互斥 | 补「轴线同侧/不反打」或「镜像」，资产绑定写「只参考…、不参考…」，统一时段；`SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`（P1）、`SD_ASSET_NO_SCOPE`（P2） |
 
 ---
 

@@ -138,6 +138,9 @@ python scripts/continuity_lint.py <case.json>       # 有结构化 case 时
 - [ ] 声音分层：环境声 / 音效 / 台词 / 音乐 / 静音段（`SD_SOUND_MISSING`）
 - [ ] 无残留占位符 `<人物>` / TODO / 待填 / XXX（`SD_PLACEHOLDER_LEFT`）
 - [ ] **开口身份硬阻断全过**：`SD_HANDLE_ON_WINDOW`（P0）、`SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`（P1）均为 0；有窗门同侧或开门动作时已拆镜 + 锁「窗固定不可开启、窗框无把手、唯一出口是木门」
+- [ ] **提示词精度硬阻断全过（v2.4）**：`SD_LIGHT_SHADOW_SAME_SIDE`（P0）为 0；`SD_CHANGE_BUDGET_OVERLOAD` / `SD_LIGHT_SWITCH_NO_SHADOW_TARGET` / `SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR` / `SD_HANDHELD_UNLOCKED` / `SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`（P1）均为 0；结构化 case 的 `PROMPT_LIGHT_SHADOW_SAME_SIDE`（P0）/ `LIGHT_CHANGE_UNDECLARED_IN_TEXT` / `CHANGE_BUDGET_OVERLOAD`（P1）均为 0
+- [ ] 单单元高难变化 ≤2 项（换空间 / 主光切换 / 影向翻转 / 动态开门 / 服装干湿 / 手持变化 / 时段 / 反打换轴）；超了已拆独立单元并逐段复述结束状态
+- [ ] 光变句写了「第几秒 + 触发动作 + 新影向」；切镜段首句复述了光向/状态；手持物操作段逐段锁「始终在左手/右手」；`@图片N` 写了「只参考…、不参考…」
 - [ ] 反推交付另查：上限声明（`E09`）、推断项已标 `(推断)`、原片穿帮已修正或说明、人物/台词/音乐已换原创、原片字幕水印不迁移
 - [ ] 回复里已写 `自检结果：… · 通过/不通过（退出码 _）`；P0/P1 未清零不得写「可投喂/已完成」；P2 已逐条说明
 - [ ] 没跑脚本时已写 `【自检未运行】原因：…`（`E08`），未假装通过
