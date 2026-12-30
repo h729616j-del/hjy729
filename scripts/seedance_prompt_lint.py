@@ -353,7 +353,8 @@ _HANDHELD_ACTION_RE = re.compile(r"拿起|撑开|收起|放下|递给|握住|握
 _HAND_LOCK_RE = re.compile(r"始终在(?:左|右)手|(?:左|右)手(?:始终)?(?:握|拿|持|撑|搭)|(?:左|右)手空着|双手")
 _CUT_HEAD_RE = re.compile(r"^\s*(?:[-*•]\s*)?(?:切|切到|切回|切为|反打|镜头切|转场|切近景|切中景|切全景|特写切)")
 _SHADOW_TARGET_RE = re.compile(r"(?:影(?:子)?(?:随即)?(?:改|仍|落向|朝)|软影(?:改|仍|落向))[^。；;\n]{0,10}(画左|画右|左侧|右侧|画前|镜头方向)")
-_TRIGGER_RE = re.compile(r"第\s*\d+(?:\.\d+)?\s*秒|\d+(?:\.\d+)?s\b|瞬间|那一刻|与此同时|随后|之后|打开时|推门时")
+# 排除时间段标签（如 "3-6s：" 中的 "6s"）被误当成触发锚点
+_TRIGGER_RE = re.compile(r"第\s*\d+(?:\.\d+)?\s*秒|(?<![\d\-–—~～至到])\d+(?:\.\d+)?s\b|瞬间|那一刻|与此同时|随后|之后|打开时|推门时")
 
 
 def _cn_side(tok: str) -> Optional[str]:
@@ -385,7 +386,9 @@ def _check_prompt_precision(body: str, unit: Unit, segs: List[Tuple[float, float
     # 2) 单单元高难变化预算（>2 项 → P1，模型无法在一段内重建）
     hits: List[str] = []
     for label, rx in _HIGH_RISK_PATTERNS:
-        if rx.search(body):
+        # 排除「不反打 / 不越轴 / 不要开门」这类否定式约束被误算成高难变化
+        if any(not _NEG_WORD_RE.search(body[max(0, m.start() - 6):m.start()])
+               for m in rx.finditer(body)):
             hits.append(label)
     if len(hits) > 2:
         add("P1", "SD_CHANGE_BUDGET_OVERLOAD", unit,

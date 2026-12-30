@@ -1,6 +1,6 @@
 # continuity-guard · 防穿帮 · 连戏监制
 
-**当前版本：v2.4.0**（2026-12-30）· 上一版本 **v2.3.0**（2026-12-25）· 更早 **v2.0.0 / v1.5.0 / v1.0.0** · [更新记录](CHANGELOG.md)
+**当前版本：v2.4.1**（2026-12-30）· 上一版本 **v2.4.0**（2026-12-30）· 更早 **v2.3.0 / v2.0.0 / v1.5.0 / v1.0.0** · [更新记录](CHANGELOG.md)
 
 > 一个给 AI 视频与影视分镜用的 Agent Skill：把「光从哪来、影往哪落、门和窗在哪、什么只该变一次」写死，注入 **Seedance 2.6 / 2.5**（兼容 MiniMax H3）提示词；能从参考视频 / 成片反推提示词，并在交付前强制自检——**哪里出问题，就带错误码直接报错说出来**。
 
@@ -177,10 +177,11 @@ continuity-guard/
 
 ## 版本与更新
 
-当前版本 **v2.4.0**（2026-12-30），对应 git tag `v2.4.0`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.4.1**（2026-12-30），对应 git tag `v2.4.1`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
+| v2.4.1 | 2026-12-30 | 测试修复：光变无触发锚点正则排除时间段标签、变化预算排除「不反打/不越轴」否定式误计 |
 | v2.4.0 | 2026-12-30 | 提示词精度与镜头可执行性硬阻断（光影同侧 / 变化预算 ≤2 / 光变新影向 / 切镜复述 / 手持锁手 / 反打镜像）；总则 16 条 |
 | v2.3.0 | 2026-12-25 | 开口身份硬阻断（窗框长把手 / 窗门同侧开门 / 动态开门 P0/P1）；反推补开口身份逐帧审计；总则 14 条 |
 | v2.0.0 | 2026-12-24 | Seedance 2.5/2.6 主用；新增工作流 E 反推提示词；自检报错协议 + `seedance_prompt_lint.py`；总则 13 条、清单 10 关；SD 类穿帮 |
@@ -188,10 +189,11 @@ continuity-guard/
 | v1.0.0 | 2026-12-20 | 首个版本：工作流 A/B/C、8 条总则、7 关清单、基础 lint、4 镜示例 |
 
 ```bash
-# 安装当前版本 v2.4.0
-git clone --branch v2.4.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
+# 安装当前版本 v2.4.1
+git clone --branch v2.4.1 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 
-# 安装上一版本 v2.3.0 / v2.0.0 / v1.5.0 / v1.0.0
+# 安装上一版本 v2.4.0 / v2.3.0 / v2.0.0 / v1.5.0 / v1.0.0
+git clone --branch v2.4.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 git clone --branch v2.3.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 git clone --branch v2.0.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
 git clone --branch v1.5.0 https://github.com/h729616j-del/hjy729.git ~/.workbuddy/skills/continuity-guard
