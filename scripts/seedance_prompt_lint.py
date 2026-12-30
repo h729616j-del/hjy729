@@ -316,7 +316,7 @@ def _check_opening_identity(body: str, unit: Unit, add) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 提示词精度与镜头可执行性审计（v2.4）
+# 提示词精度与镜头可执行性审计（v3.0）
 # 依据：真实压测中「提示词层 0 报错、成片 4 个 P0」——脚本只查格式与锚点是否存在，
 #       不查光影方向是否自相矛盾、单单元高难变化是否超载、切镜是否复述锚点、
 #       手持物是否逐段锁手、光变是否写清新影向。以下改为确定性 P0/P1 阻断。
@@ -631,7 +631,7 @@ def lint_text(text: str, name: str, duration: Optional[float], max_chars: Option
         # ---- 5.5) 开口身份审计（v2.3 硬阻断） ----
         _check_opening_identity(body, u, add)
 
-        # ---- 5.6) 提示词精度与镜头可执行性审计（v2.4 硬阻断） ----
+        # ---- 5.6) 提示词精度与镜头可执行性审计（v3.0 硬阻断） ----
         _check_prompt_precision(body, u, segs, add)
 
         all_usage_refs |= _asset_refs(body)

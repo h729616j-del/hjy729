@@ -362,7 +362,7 @@ def _check_transition_prompt(shot: Dict[str, Any], prompt: str, space_switched: 
 
 
 # --------------------------------------------------------------------------- #
-# 中文提示词精度检查（v2.4）：原启发式只覆盖英文，中文光向/影向同侧漏检
+# 中文提示词精度检查（v3.0）：原启发式只覆盖英文，中文光向/影向同侧漏检
 # --------------------------------------------------------------------------- #
 
 _CN_LIGHT_FROM_RE = re.compile(
@@ -853,7 +853,7 @@ def lint(case: Dict[str, Any]) -> Tuple[str, List[Issue], List[str]]:
             _check_transition_prompt(shot, prompt, space_switched, shot_id, i, add)
             _check_cn_prompt_precision(shot, prompt, shot_id, i, add)
 
-        # 11.5) 单镜高难变化预算（v2.4）：>2 项高难变化须拆镜，否则成片必丢状态
+        # 11.5) 单镜高难变化预算（v3.0）：>2 项高难变化须拆镜，否则成片必丢状态
         changes: List[str] = []
         if space_switched:
             changes.append("换空间")

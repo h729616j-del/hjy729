@@ -1,11 +1,11 @@
 ---
 name: continuity-guard
 description: 防穿帮 · 连戏监制（主用 Seedance 2.6 / 2.5）：为 AI 视频与影视分镜建立场景/灯光/道具/角色的连戏圣经，把光影方向、色温、时间、轴线锁进 Seedance 2.5 / 2.6（兼容 MiniMax H3）提示词；支持参考视频/关键帧反推提示词（reverse prompt），并在写提示词、反推、审片时强制执行脚本自检，哪里出问题就带错误码直接报错说出来，不静默通过。当用户提到穿帮、连戏、continuity、场景不一致、灯光不一致、光影跳变、色温漂移、越轴、跳轴、道具跳位、服装漂移、影子方向反了、角色出门/换房间/进走廊/一镜跨场、转场/换场/交接镜头/人物瞬移/站位对不上、反推提示词/参考视频反推/提示词还原、Seedance 2.5/2.6 提示词、即梦提示词或要求检查多个镜头/关键帧/生成片段是否一致时使用。
-version: 2.4.1
+version: 3.0.0
 agent_created: true
 ---
 
-# Continuity Guard v2.4.1（防穿帮 · 连戏监制 · Seedance 2.5/2.6 主控）
+# Continuity Guard v3.0.0（防穿帮 · 连戏监制 · Seedance 2.5/2.6 主控）
 
 管两件事：
 
@@ -76,7 +76,7 @@ agent_created: true
    - **Seedance 2.5/2.6**：中文投喂版。开头写 `@图片1 锁定…；@图片2 锁定…` → **连续性锁前置到时间轴之前**（光向+K+影向+站位+道具状态+「全程不变」）→ 时间轴 `0-2s：…` 从 0 闭合到单元结束、相邻段首尾相接 → 每段首句重申当段光影锚点 → 声音标记 `{台词}` `<音效>` `(音乐)` + 环境声 → 段末/收口 `不要字幕，不要 BGM，不要水印，不要随机切镜`。单单元 ≤15s（30s 拆两段），≤10s 700–2600 字符、11–15s 1000–3800 字符，**>4000 字符会报 `SD_CHAR_OVER_HARD`**；不堆时长/画幅参数，不改 Seedance 的时间轴/资产结构。
    - **H3（T2VA/I2VA/FL2VA/L2VA/Ref2VA）**：把英文锚点句写进 `integrated_multimodal_description` 对应 `[Shot N]` 或时间段的场景/环境描述里；多时间段镜头每段开头重申光向；首/末帧模式以图为准。
 5. 剧情需要变化（关灯、天亮、换装、道具被用掉）：不改前面镜头，在圣经末尾 `变更记录` 加一行（版本 +1、生效镜头、字段、旧→新、原因），从生效镜头起用新状态；未登记会报 `PROP_STATE_DRIFT` / `COLOR_TEMP_DRIFT` 等。
-6. **提示词精度硬约束（v2.4）**：单单元最多承载 2 项高难变化（换空间 / 主光切换 / 影向翻转 / 动态开门 / 服装干湿变化 / 手持物状态变化 / 时段变化 / 反打换轴），超了必须拆镜；同句主光与影子不得同侧；光变句必须写清新影向与触发时机；切镜段首句必须复述光向/状态；手持物操作逐段锁「始终在左手/右手」；反打/换轴必须写镜像或轴线同侧；`@图片N` 必写「只参考…、不参考…」。脚本硬阻断：`SD_LIGHT_SHADOW_SAME_SIDE` / `SD_CHANGE_BUDGET_OVERLOAD` / `SD_LIGHT_SWITCH_NO_SHADOW_TARGET` / `SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR` / `SD_HANDHELD_UNLOCKED` / `SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`。
+6. **提示词精度硬约束（v3.0）**：单单元最多承载 2 项高难变化（换空间 / 主光切换 / 影向翻转 / 动态开门 / 服装干湿变化 / 手持物状态变化 / 时段变化 / 反打换轴），超了必须拆镜；同句主光与影子不得同侧；光变句必须写清新影向与触发时机；切镜段首句必须复述光向/状态；手持物操作逐段锁「始终在左手/右手」；反打/换轴必须写镜像或轴线同侧；`@图片N` 必写「只参考…、不参考…」。脚本硬阻断：`SD_LIGHT_SHADOW_SAME_SIDE` / `SD_CHANGE_BUDGET_OVERLOAD` / `SD_LIGHT_SWITCH_NO_SHADOW_TARGET` / `SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR` / `SD_HANDHELD_UNLOCKED` / `SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`。
 7. 产出结构化 `case.json` 后跑 `continuity_lint.py`，把 P0/P1 改到清零；再对提示词文件跑 `seedance_prompt_lint.py`，同样 P1 清零；P2 逐条说明。把两次自检结果写进回复。
 
 ## 工作流 C：审片查穿帮（QC）
@@ -131,8 +131,8 @@ agent_created: true
 12. **锁前置、时间轴闭合**：Seedance 投喂版先写连续性锁再写时间轴；时间轴从 0 连到单元结束，不留空档/重叠；超 4000 字符先拆单元，删复述不删锁。
 13. **自检不过不交付**：脚本报 P0/P1 就把错误码说出来并先修；P2 逐条交代；没跑自检要明说，不许口头「已通过」。
 14. **开口身份锁（v2.3）**：窗固定不可开启、窗框无把手，门是唯一出口；窗与门同侧 / 相邻且含开门动作时禁用 doorway_reveal，必须拆出口镜 + 入口镜；动态开门禁用单镜从关演到开，铰链与把手只写一次。脚本硬阻断：`SD_HANDLE_ON_WINDOW` / `SD_WINDOW_DOOR_SIDE_COLLISION` / `SD_OPENING_IDENTITY_UNLOCKED` / `SD_DYNAMIC_DOOR_OPEN`、`HANDLE_ON_WINDOW` / `WINDOW_DOOR_ADJACENCY_BLOCKED` / `DYNAMIC_DOOR_OPEN_BLOCKED`。
-15. **单单元变化预算 ≤2（v2.4）**：一个生成单元最多同时承载 2 项高难变化（换空间 / 主光切换 / 影向翻转 / 动态开门 / 换装淋湿 / 手持物状态变化 / 时段变化 / 反打换轴）；超了直接拆独立单元，别靠加字硬扛。脚本硬阻断：`SD_CHANGE_BUDGET_OVERLOAD` / `CHANGE_BUDGET_OVERLOAD`。
-16. **提示词要可执行（v2.4）**：同句主光与影子方向必相反；光变句写清「第几秒 + 触发动作 + 新影向」；切镜段首句复述光向/状态；手持物操作逐段锁「始终在左手/右手」；反打换轴必写镜像或轴线同侧；`@图片N` 必写「只参考…、不参考…」。脚本硬阻断：`SD_LIGHT_SHADOW_SAME_SIDE`（P0）、`SD_LIGHT_SWITCH_NO_SHADOW_TARGET` / `SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR` / `SD_HANDHELD_UNLOCKED` / `SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`、`PROMPT_LIGHT_SHADOW_SAME_SIDE`（P0）、`LIGHT_CHANGE_UNDECLARED_IN_TEXT`（P1）。
+15. **单单元变化预算 ≤2（v3.0）**：一个生成单元最多同时承载 2 项高难变化（换空间 / 主光切换 / 影向翻转 / 动态开门 / 换装淋湿 / 手持物状态变化 / 时段变化 / 反打换轴）；超了直接拆独立单元，别靠加字硬扛。脚本硬阻断：`SD_CHANGE_BUDGET_OVERLOAD` / `CHANGE_BUDGET_OVERLOAD`。
+16. **提示词要可执行（v3.0）**：同句主光与影子方向必相反；光变句写清「第几秒 + 触发动作 + 新影向」；切镜段首句复述光向/状态；手持物操作逐段锁「始终在左手/右手」；反打换轴必写镜像或轴线同侧；`@图片N` 必写「只参考…、不参考…」。脚本硬阻断：`SD_LIGHT_SHADOW_SAME_SIDE`（P0）、`SD_LIGHT_SWITCH_NO_SHADOW_TARGET` / `SD_SEGMENT_OVERDENSE` / `SD_CUT_NO_REANCHOR` / `SD_HANDHELD_UNLOCKED` / `SD_AXIS_FLIP_UNLOCKED` / `SD_TIME_OF_DAY_CONFLICT`、`PROMPT_LIGHT_SHADOW_SAME_SIDE`（P0）、`LIGHT_CHANGE_UNDECLARED_IN_TEXT`（P1）。
 
 ## 参考与工具（按需读，不要全量塞进上下文）
 

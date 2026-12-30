@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v3.0.0] - 2026-12-30
+
+正式大版本定版：版本号由 `2.4.1` 直接升为 **`3.0.0`**（不再沿用 2.4.x），把经过端到端压测验证的开口身份硬阻断与提示词精度硬阻断固化为 3.0 基线。
+
+### 变更
+
+- `SKILL.md`：`version: 3.0.0`，标题改为 `Continuity Guard v3.0.0`；工作流 B 第 6 步、判定总则第 15/16 条的版本标注改为 v3.0；16 条总则、5 个工作流与自检报错协议不变。
+- `references/seedance-2x.md` §5、`references/checklist.md` 第 10 关、`scripts/seedance_prompt_lint.py`、`scripts/continuity_lint.py`：版本标注统一为 v3.0；错误码与阻断逻辑不变（`SD_HANDLE_ON_WINDOW` P0 / `SD_LIGHT_SHADOW_SAME_SIDE` P0 / `PROMPT_LIGHT_SHADOW_SAME_SIDE` P0 等全部保留）。
+- `README.md`：当前版本、更新摘要、版本表、安装命令全部指向 `v3.0.0`；旧 tag `v2.4.1` 及更早版本继续保留可安装。
+
+### 校验
+
+- v2.4.1 基线：30/30 端到端测试全通过（安装反推 3 / 合法回归 5 / 历史真实穿帮 3 / 造错矩阵 15 / CLI 行为 4）。
+- v3.0.0 定版：复用同一 30 项套件，安装反推改为校验 GitHub tag `v3.0.0` 与本地 16 文件 SHA256 一致，全部通过；报告见 `continuity/stress/v3.0.0_test_report.md`。
+
 ## [v2.4.1] - 2026-12-30
 
 端到端测试套件（30 项：安装反推 / 合法回归 / 历史穿帮 / 造错矩阵 / CLI 行为）发现并修复 `seedance_prompt_lint.py` 两处确定性缺陷：
